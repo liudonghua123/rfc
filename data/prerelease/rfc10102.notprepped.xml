@@ -1,0 +1,587 @@
+<?xml version='1.0' encoding='UTF-8'?>
+
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" category="bcp" consensus="true" submissionType="IETF" docName="draft-ietf-sidrops-avoid-rpki-state-in-bgp-12" number="10102" ipr="trust200902" sortRefs="true" symRefs="true" tocInclude="true" tocDepth="3" version="3" xml:lang="en" updates="" obsoletes="">
+
+  <front>
+
+    <title abbrev="Avoid RPKI States in BGP">Guidance to Avoid Carrying Resource Public Key Infrastructure (RPKI) Validation States in BGP Path Attributes</title>
+
+    <seriesInfo name="RFC" value="10102"/>
+    <seriesInfo name="BCP" value="250"/>
+    <author fullname="Job Snijders" initials="J." surname="Snijders">
+      <organization abbrev="BSD">BSD Software Development</organization>
+      <address>
+        <postal>
+          <city>Amsterdam</city>
+          <country>Netherlands</country>
+        </postal>
+        <email>job@bsd.nl</email>
+        <uri>https://www.bsd.nl/</uri>
+      </address>
+    </author>
+    <author fullname="Tobias Fiebig" initials="T." surname="Fiebig">
+      <organization abbrev="TU Wien">Technische Universität Wien</organization>
+      <address>
+        <postal>
+          <street>Treitlstr. 3/3</street>
+          <city>Wien</city>
+          <code>1040</code>
+          <country>Austria</country>
+        </postal>
+        <phone>+43 676 930 22 52</phone>
+        <email>tobias@internet.wien</email>
+      </address>
+    </author>
+    <author fullname="Massimiliano Stucchi" initials="M. A." surname="Stucchi">
+      <organization>Glevia GmbH</organization>
+      <address>
+        <postal>
+          <city>Bruettisellen</city>
+          <country>Switzerland</country>
+        </postal>
+        <email>stucchi@glevia.ch</email>
+      </address>
+    </author>
+    <date month="November" year="2026"/>
+    <area>OPS</area>
+    <workgroup>sidrops</workgroup>
+
+    <abstract>
+      <t>
+      This document provides guidance to avoid carrying validation states derived from the Resource Public Key Infrastructure (RPKI) in Border Gateway Protocol (BGP) Path Attributes whose change triggers a BGP UPDATE being sent across External BGP (EBGP) sessions.
+      Annotating routes with BGP Path Attributes carried across EBGP sessions to signal validation states may cause needless flooding of BGP UPDATE messages through the global Internet routing system, for example, when Route Origin Authorizations (ROAs) are issued, or are revoked, or when RPKI-To-Router (RTR) sessions are terminated.
+      </t>
+      <t>
+      Operators should ensure RPKI-derived validation states are not signaled in BGP Path Attributes whose change triggers a BGP UPDATE being sent across EBGP sessions.
+      Specifically, operators should not associate BGP Prefix Origin Validation state with BGP routes using any form of BGP Communities carried across EBGP sessions.
+      </t>
+    </abstract>
+  </front>
+  <middle>
+    <section>
+      <name>Introduction</name>
+      <t>
+      The Resource Public Key Infrastructure (RPKI) <xref target="RFC6480"/> allows for validation of received Border Gateway Protocol (BGP) <xref target="RFC4271"/> routes.
+      By means of a validation process, e.g., BGP Prefix Origin Validation <xref target="RFC6811"/>, routers attain locally significant validation states.
+      </t>
+      <t>
+      In the past, some operators and vendors suggested the use of BGP Communities (see <xref target="RFC1997"/> and <xref target="RFC8092"/>) to annotate received routes with validation states local to a router.
+      Some claim that the practice of signaling validation states could be useful, for example, to Internal BGP (IBGP) speakers (e.g., using <xref target="RFC8097"/>), in order to avoid each IBGP speaker having to perform its own BGP Prefix Origin Validation.
+      However, such a practice not only conflicts with core concepts of RPKI but also threatens the stability of networks when those states leak through to External BGP (EBGP) speakers.
+      </t>
+      <t>
+      Annotating a route with a BGP Path Attribute carried across an EBGP session (based on validation states) means that BGP UPDATE messages have to be sent to every neighbor when the aforementioned validation states change.
+      This means that when, for example, Route Origin Authorizations (ROAs) <xref target="RFC9582"/> are issued, or are revoked, or RPKI-To-Router (RTR) <xref target="RFC8210"/> sessions are terminated, new BGP UPDATE messages will have to be sent for all routes that were previously annotated with a BGP Community associated with a different validation state.
+      Furthermore, given that many BGP Communities are carried across EBGP sessions, such a BGP UPDATE might end up propagating through large portions of the Default-Free Zone (DFZ).
+      </t>
+      <t>
+      Hence, this document provides guidance (<xref target="guidance"/>) to avoid carrying RPKI-derived validation states in BGP Path Attributes carried across EBGP sessions.
+      Specifically, operators should not associate BGP Prefix Origin Validation results <xref target="RFC6811"/> with BGP routes using community or community-like attributes, including:
+      </t>
+      <ul>
+        <li>BGP Communities <xref target="RFC1997"/></li>
+        <li>BGP Extended Communities <xref target="RFC4360"/></li>
+        <li>BGP Large Communities <xref target="RFC8092"/></li>
+        <li>IPv6 Address Specific BGP Extended Community <xref target="RFC5701"/></li>
+      </ul>
+      <t>
+      Furthermore, this document contains data on the measured current impact of BGP Communities used to signal validation states.
+      </t>
+      <t>
+      Avoiding the use of BGP Communities to signal RPKI-derived validation states prevents BGP UPDATE messages from being flooded into the global Internet routing system.
+      </t>
+    </section>
+    <section>
+      <name>Terminology</name>
+        <t>
+    The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>", "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>", "<bcp14>SHALL
+    NOT</bcp14>", "<bcp14>SHOULD</bcp14>", "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>", "<bcp14>NOT RECOMMENDED</bcp14>",
+    "<bcp14>MAY</bcp14>", and "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as
+    described in BCP&nbsp;14 <xref target="RFC2119"/> <xref target="RFC8174"/> 
+    when, and only when, they appear in all capitals, as shown here.
+        </t>
+      <aside>
+        <t>Note that the key words are used to stress importance for operations; they are not formal implementation requirements.</t>
+      </aside>
+      <t>
+      In this document, the term EBGP refers to a BGP session between different administrative domains.
+      </t>
+    </section>
+    <section anchor="scope">
+      <name>Scope</name>
+      <t>
+      This document discusses signaling locally significant RPKI validation states through BGP Path Attributes whose change leads to BGP UPDATE messages being sent to EBGP neighbors.
+      This includes operator-specific BGP Communities to signal validation states, as well as any current or future standardized well-known BGP Communities denoting validation states.
+      </t>
+      <t>
+      The guidance in this document applies to all current and future BGP Path Attributes that may be implicitly or explicitly used to signal validation states to EBGP neighbors.
+      Similarly, this guidance also applies to non-ROA validation mechanics based on RPKI (e.g., Autonomous System Provider Authorization (ASPA) <xref target="I-D.ietf-sidrops-aspa-profile"/> and BGPsec <xref target="RFC8205"/>) and any other future validation mechanic built upon the RPKI.
+      </t>
+      <t>
+      In deployment scenarios where an EBGP session is between Autonomous Systems (ASes) within a single administrative domain, the session can be considered "internal" when interpreting this document's guidance.
+      </t>
+    </section>
+    <section anchor="signaling-risks">
+
+      <name>Risks of Signaling Validation States to EBGP Neighbors</name>
+      <t>
+      This section outlines the risks of signaling RPKI-derived validation states using BGP Communities.
+      While the current description is specific to BGP Communities, the observations hold in a similar way for all attributes that may be added to BGP routes and propagated to EBGP neighbors.
+      </t>
+      <section anchor="outage">
+        <name>Triggers for Large-Scale Validation Changes</name>
+        <t>
+        This section describes examples of how a large number of RPKI ROA changes may occur in a short time, leading to the generation of large numbers of BGP UPDATE messages.
+        </t>
+        <section anchor="outage-roa-issuance">
+          <name>ROA Issuance</name>
+          <t>
+          Large-scale ROA issuance events should be comparatively rare for individual networks.
+          However, several cases exist where issuance by individual operators or (malicious) coordinated issuance of ROAs by multiple operators may lead to high route churn, triggering a continuous flow of BGP UPDATE messages caused by operators using BGP Path Attributes carried across EBGP sessions to signal validation states.
+          </t>
+          <t>
+          Specifically:
+          </t>
+          <ul spacing="normal">
+            <li>
+            When an operator issues new ROAs for their IP address blocks, possibly by issuing one ROA with a non-minimal maxLength (<xref target="RFC9582" section="4.3.2.2"/>) covering a large number of prefixes.
+            This may also occur when incorrectly migrating to minimally covering ROAs <xref target="RFC9319"/>.
+            One example of such a circumstance is when the previous ROA is first revoked (see <xref target="outage-roa-revocation"/>) and the new ROAs are issued only after this revocation has been propagated (due to an operational error or a bug in the issuance pipeline).
+          </li>
+            <li>
+            When multiple Certification Authorities (CAs) coordinate to issue new ROAs at the same time.
+          </li>
+            <li>
+            When a CA has been unavailable or unable to publish for some time but then publishes all updates at once, or (as unlikely as it is) if a key rollover encounters issues.
+          </li>
+          </ul>
+        </section>
+        <section anchor="outage-roa-revocation">
+          <name>ROA Revocation</name>
+          <t>
+          Large-scale ROA revocation events should be comparatively rare for individual networks.
+          However, several cases exist where revocations by individual operators or (malicious) coordinated revocation of ROAs by multiple operators may lead to high route churn, triggering a continuous flow of BGP UPDATE messages caused by operators signaling validation states using BGP Path Attributes carried across EBGP sessions.
+          </t>
+          <t>
+          Specifically:
+          </t>
+          <ul spacing="normal">
+            <li>
+            When one large operator revokes all ROAs for their IP address blocks at once.
+            This can occur when migrating to minimally covering ROAs <xref target="RFC9319"/> or when revoking one ROA with a long maxLength covering a large number of prefixes.
+          </li>
+            <li>
+            When multiple CAs coordinate to revoke ROAs at the same time.
+          </li>
+            <li>
+            When a CA becomes unavailable or unable to publish for some time, e.g., due to the CA expiring (see <xref target="CA-Outage1"/>, <xref target="CA-Outage2"/>, <xref target="CA-Outage3"/>, and <xref target="CA-Outage4"/>).
+          </li>
+          </ul>
+        </section>
+        <section anchor="outage-validation-loss">
+          <name>Loss of Cached Validated Payload Information</name>
+          <t>
+          Similar to the issuance and revocation of ROAs, the validation pipeline of a Relying Party (RP) may encounter issues.
+          Issues may occur on the cache side (<xref target="cache-side"/>) or on the router side (<xref target="router-side"/>), with network connectivity issues having a specific impact on either of the two.
+          </t>
+          <t>
+          While, in general, implementations should not have bugs, operators should not make mistakes, and the network should be reliable, this is usually not the case in practice.
+          Instead, the worst case of sudden and unexpected, yet unintentional, loss of cached validated payloads is an event that, however unlikely in a specific system, can and will happen.
+          Hence, systems should be resilient in case of unexpected issues and should not exacerbate issues by inadvertently contributing to BGP UPDATE floods.
+          </t>
+          <t>
+          Below, examples of events that may lead to the validation state of routes in one or multiple routers of an operator changing from <tt>Valid</tt> to <tt>NotFound</tt> (<xref target="RFC6811" section="2"/>) are provided for both categories.
+          These lists are for illustrative purposes and are not exhaustive.
+          </t>
+          <section anchor="cache-side">
+            <name>Potential Issues with a Cache</name>
+            <t>
+            The following events may impact a cache's ability to provide validated payload information to routers:
+            </t>
+            <ul spacing="normal">
+              <li>
+              The RTR service may have to temporarily be taken offline by the RP operator for maintenance.
+              While operators should, in general, take care to provision sufficient redundancy, critical vulnerabilities may necessitate the immediate simultaneous shutdown of all RTR instances.
+            </li>
+              <li>
+              A cache may crash due to bugs when ingesting unexpected data from the RPKI or run into performance issues due to insufficient available memory or limited I/O performance on the host.
+              In the worst case, especially memory issues can lead to a flapping cache, 
+              for example, when the system runs out of memory after a few minutes of transmitting validated payloads to routers.
+            </li>
+              <li>
+              Validation state may lapse due to issues with time synchronization.
+              For example, the clock of the cache may drift significantly, causing certificates to be considered invalid.
+            </li>
+              <li>
+              The cache may lose its network connectivity in general or to specific CAs.
+              While, in general, the cache server should be able to temporarily operate from locally stored non-expired data, an operator may have to shut down the cache in such a case to prevent dropping prefixes as invalid due to stale data.
+            </li>
+            </ul>
+          </section>
+          <section anchor="router-side">
+            <name>Potential Ingestion Issues with a Router</name>
+            <t>
+            Examples of encountered issues are:
+            </t>
+            <ul spacing="normal">
+              <li>
+              An RTR client, especially when implemented as a dedicated daemon, may fail to start or may terminate when receiving unexpected data.
+              This is particularly problematic if it leads to a flapping client.
+              Flapping may be caused by a bug in the handling of incremental updates that leads to a crash. In this case, even though the initial retrieval is successful, each subsequent crash will cause routes to flap between <tt>Valid</tt> and <tt>NotFound</tt>.
+            </li>
+              <li>
+              A misconfiguration may impact a router's ability to communicate with the RTR service.
+              For example, an RTR client may lose its credentials or may not receive updated credentials in time when these are changed, or the address of the RTR service changes and is not updated on the router in time.
+            </li>
+              <li>
+              An RTR client may lose network connectivity to the RTR service.
+              Generally, caches should prevent this event from causing an immediate impact on the RTR service.
+              However, a flapping network connection with frequent interruptions may lead to unexpected RTR client behavior and cache invalidation.
+              Similarly, after cache expiry, routes will change from <tt>Valid</tt> to <tt>NotFound</tt>.
+            </li>
+              <li>
+              As an extension of the previous point, multiple operators might use one central RTR service hosted by an external party or depend on a similar cache, which becomes unavailable (e.g., due to maintenance or an outage).
+              If local instances are not able to handle the loss of this external service without changing validation states, routes will change local validation states from <tt>Valid</tt> to <tt>NotFound</tt>.
+              (Loss of external service can be handled by serving from cache, but even this technique fails if the cached information expires.)
+              Naturally, the negative impact in such a case is significantly larger than if each operator runs their own cache.
+            </li>
+            </ul>
+          </section>
+        </section>
+        <section anchor="outage-summary">
+          <name>Outage Scenario Summary</name>
+          <t>
+          The above non-exhaustive listing suggests that issues in general operations, CA operations, and RPKI cache implementations are simply unavoidable.
+          Hence, operators have to plan and design accordingly.
+          </t>
+        </section>
+      </section>
+      <section>
+        <name>Scaling Issues</name>
+        <t>
+        In the case of BGP Prefix Origin Validation <xref target="RFC6811"/>, for each change in the validation state of a route, in an AS in which the local routing policy sets a BGP Community based on the validation state, routers would need to send BGP UPDATE messages for more than half of the global Internet routing table if the validation state changes to <tt>NotFound</tt>.
+        The reverse case would also be true for every new ROA created by the address space holders: a new BGP UPDATE would be generated, as the validation state would change to <tt>Valid</tt>.
+        Similar scaling concerns apply to other RPKI-derived validation mechanisms, such as the one described in <xref target="I-D.ietf-sidrops-aspa-verification"/>.
+        </t>
+        <t>
+        Furthermore, adding attributes to routes increases their size and memory consumption in the Routing Information Base of BGP routers.
+        Given the continuous growth of the global routing table, operators should, in general, be conservative regarding the additional information they add to routes.
+        </t>
+      </section>
+      <section anchor="cascadeandflood">
+        <name>Flooding and Cascading of BGP UPDATE Messages</name>
+        <t>
+        The aforementioned scaling issues are not confined to single BGP UPDATE events.
+        Instead, changes in validation state may lead to floods and/or cascades of BGP UPDATE messages throughout the Internet.
+        </t>
+        <section anchor="flooding">
+          <name>Flooding of BGP UPDATE Messages</name>
+          <t>
+          Flooding events are caused by an individual operator losing validation states.
+          If that operator annotates validation states using BGP Communities, the AS will send updates to its customers for all routes that changed from <tt>Valid</tt> to <tt>NotFound</tt>, as well as updates to its providers for routes received from customers.
+          </t>
+          <t>
+          Following an outage affecting RPKI service <xref target="outage"/>, such convergence events represent a significant burden, given that, at the time of writing, more than half the global Internet routing table <xref target="CIDR_Report"/> is covered by RPKI ROAs <xref target="NIST"/>.
+          See <xref target="How-to-break"/> for an elaboration on this phenomenon.
+          </t>
+        </section>
+        <section anchor="cascade">
+          <name>Cascading of BGP UPDATE Messages</name>
+          <t>
+          Some events that are not specific to one operator can also cascade for ASes annotating validation states using BGP Communities.
+          These events might include a malicious revocation of a ROA, loss of a major CA, or unexpected downtime of a major centralized RTR service.
+          Given that routers' views of the RPKI with RTR are only loosely consistent, BGP UPDATE messages may cascade, such that one event affecting validation states may actually trigger multiple subsequent BGP UPDATE floods.
+          </t>
+          <t>
+          Assume, for example, that AS65536 is a customer of AS65537 (both annotating validation states with BGP Communities and using a 300-second RTR cycle) and that a centralized RTR service fails.
+          In this example, AS65536 has its routers updated from that cache one second before the service goes down, while AS65537 is due for a refresh one second thereafter.
+          </t>
+          <t>
+          This means that one second after the RTR service goes down, AS65537 triggers a BGP UPDATE flood towards its customer cone.
+          AS65536 ingests and propagates these BGP UPDATE messages towards its own customer cone as well.
+          </t>
+          <t>
+          When, roughly 300 seconds later, AS65536 also fails to disseminate validated payload information, the community set by AS65536 changes again for ROA-covered routes, triggering a BGP UPDATE flood that propagates further.
+          </t>
+          <t>
+          Even if either or both of AS65536 and AS65537 use a cache after RTR expiry, the underlying issue would not change, assuming the RTR service downtime extends beyond the cache TTL.
+          Assuming a 30-minute cache TTL, both ASes using a cache would only delay the cascading event by 30 minutes.
+          If only one of the two uses a cache, the two flood events would be moved further apart.
+          However, the overall issue of two independent floods due to one event would remain.
+          </t>
+        </section>
+      </section>
+      <section>
+        <name>Observed Data</name>
+        <t>
+        In February 2024, a data-gathering initiative <xref target="Side-Effect"/> reported that between 8% and 10% of BGP UPDATE messages seen on the Routing Information Service (RIS) contained publicly known communities from large ISPs signaling either <tt>NotFound</tt> or <tt>Valid</tt> BGP Prefix Origin Validation results. The study also demonstrated that the creation or removal of a ROA object triggered a chain of updates over a period of approximately one hour following the change.
+        </t>
+        <t>
+        Such a high percentage of unnecessary BGP UPDATE messages constitutes a considerable level of noise, impacting the capacity of the global Internet routing system while generating load on router CPUs and occupying more RAM than necessary.
+        Containing this information within the administrative boundaries of a single AS helps reduce the burden on the rest of the global Internet routing system, reducing workload and noise.
+        </t>
+        <t>
+        Please note that this data stems from a point-in-time measurement and may be subject to change in the future.
+        </t>
+      </section>
+      <section>
+        <name>Lacking Benefit of Signaling Validation States</name>
+        <t>
+        RTR has been developed to communicate validated payload information to routers.
+        BGP Path Attributes are not signed and provide no assurance against third parties adding them. While BGP Communities might be filtered at a network edge, this does not fix the problem of BGP Path Attributes being added in IBGP or EBGP.
+        In contrast, using RTR provides direct information that can be used to secure BGP Path Attributes.
+        </t>
+        <t>
+        Given that BGP Path Attributes carried across EBGP sessions are not signed, they provide even less information to other parties except introspection into internal validation mechanics of an AS.
+        Crucially, such attributes provide no actionable information for EBGP neighbors.
+        If an AS performs RPKI-based validation and enforcement (e.g., BGP Prefix Origin Validation), then <tt>Invalid</tt> routes would never be imported and, hence, never be sent to neighbors.
+        Therefore, the argument that exposing validation states through, for example, BGP Communities enables customers to filter <tt>Invalid</tt> routes is moot, as the only routes a customer should see are <tt>NotFound</tt> and <tt>Valid</tt>.
+        </t>
+      </section>
+    </section>
+    <section>
+      <name>Advantages of Dissociating Validation States and BGP Path Attributes</name>
+      <t>
+      As outlined in <xref target="signaling-risks"/>, signaling validation states through BGP Path Attributes carried across EBGP sessions poses risks to the stability of the global Internet routing system. Therefore, not signaling validation states has tangible benefits, specifically:
+      </t>
+      <ul spacing="normal">
+        <li>
+        Reduction of memory consumption on customer- and peer-facing Provider Edge (PE) routers (fewer BGP Communities means less memory pressure).
+      </li>
+        <li>
+        No effect on the age of a BGP route when a ROA or ASPA is issued or revoked.
+      </li>
+        <li>
+        No need to resend, e.g., more than 850,000 BGP routes to BGP neighbors (an operator's own customer cone to peers and providers, and the full table to customers) if the RPKI cache crashes and RTR sessions are terminated or if flaps in validation are caused by other events.
+        This corresponds to point-in-time IPv4/IPv6 combined data as of mid-2026, based on a global Internet routing table size of around 1,300,000 prefixes, of which roughly 65% are covered by ROAs.
+      </li>
+      </ul>
+    </section>
+    <section anchor="guidance">
+      <name>Guidance</name>
+      <t>
+      Operators <bcp14>MUST NOT</bcp14> signal RPKI-derived validation states using BGP Path Attributes carried over EBGP sessions across administrative boundaries.
+      </t>
+      <t>
+      This document acknowledges that specific operational requirements, such as a BGP implementation used by an operator still depending on annotating RPKI-derived validation states using BGP Path Attributes, may necessitate using BGP Path Attributes to signal validation states between IBGP speakers within the same AS.
+      If this is the case, the dependent operator <bcp14>MUST</bcp14> ensure that these attributes are removed before announcing Network Layer Reachability Information (NLRI) to EBGP neighbors.
+      Depending on the supported functionality of the BGP implementations in use in a given AS, removal of the aforementioned attributes may not be consistently possible across the AS, leading to the conditions this document discusses.
+      </t>
+    </section>
+    <section>
+      <name>Operational Considerations</name>
+      <t>
+      BGP routers participating in the global Internet routing system may not be equipped to handle BGP message churn in all directions at global scale, especially if routing churn cascades, persists, or repeats periodically.
+      Following the guidance in <xref target="guidance"/> allows operators to enhance the stability of local routing tables and, in particular, the global Internet routing system. 
+      </t>
+    </section>
+    <section>
+      <name>Security Considerations</name>
+      <t>
+      BGP is not guaranteed to converge, and the view of the global RPKI within an individual administrative domain is only loosely consistent.
+      External validation states annotated in a received NLRI may depend on a different view of the RPKI than the one in the local administrative domain, or the NLRI itself may be several hours old.
+      Hence, any purported validation states contained in a received route announcement would only have significance in the sender's own local scope.
+      </t>
+      <t>
+      Additionally, the use of BGP Path Attributes carried across EBGP sessions to signal RPKI-derived validation states may enable attackers to cause notable route churn.
+      This can be accomplished by an attacker issuing and revoking signed objects (e.g., ROAs for their prefixes) or by the attacker continuously altering such attributes used to signal RPKI-derived validation states for NLRI they re-advertise.
+      The latter is possible as NLRI contains no information allowing an ingesting party to validate the authenticity and integrity of the aforementioned attributes.
+      </t>
+    </section>
+    <section>
+      <name>IANA Considerations</name>
+      <t>
+      This document has no IANA actions.
+      </t>
+    </section>
+  </middle>
+  <back>
+    <displayreference target="I-D.ietf-sidrops-aspa-profile" to="ASPA-PROFILE"/>
+    <displayreference target="I-D.ietf-sidrops-aspa-verification" to="ASPA"/>
+    <references>
+      <name>References</name>
+      <references>
+        <name>Normative References</name>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.1997.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.2119.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4271.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4360.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.5701.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6480.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6811.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8092.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8174.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8210.xml"/>
+      </references>
+      <references>
+        <name>Informative References</name>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8097.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8205.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9319.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9582.xml"/>
+        
+        <!--draft-ietf-sidrops-aspa-profile-31
+        IESG state: In Last Call as of 11/1/26
+        -->
+        <reference anchor="I-D.ietf-sidrops-aspa-profile" target="https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-aspa-profile-31">
+          <front>
+            <title>A Profile for Autonomous System Provider Authorization</title>
+            <author fullname="Job Snijders" initials="J." surname="Snijders">
+              <organization>BSD Software Development</organization>
+            </author>
+            <author fullname="Alexander Azimov" initials="A." surname="Azimov">
+              <organization>Yandex</organization>
+            </author>
+            <author fullname="Eugene Uskov" initials="E." surname="Uskov">
+              <organization>JetLend</organization>
+            </author>
+            <author fullname="Randy Bush" initials="R." surname="Bush">
+              <organization>Internet Initiative Japan</organization>
+            </author>
+            <author fullname="Russ Housley" initials="R." surname="Housley">
+              <organization>Vigil Security, LLC</organization>
+            </author>
+            <author fullname="Ben Maddison" initials="B." surname="Maddison">
+              <organization>Workonline</organization>
+            </author>
+            <date day="10" month="November" year="2026"/>
+            <abstract>
+              <t>This document defines a Cryptographic Message Syntax (CMS) protected content type for Autonomous System Provider Authorization (ASPA) objects for use with the Resource Public Key Infrastructure (RPKI). An ASPA is a digitally signed object through which the issuer (the holder of an Autonomous System identifier), can authorize one or more other Autonomous Systems (ASes) as its transit providers. When validated, an ASPA's eContent can be used for detection and mitigation of route leaks.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="Internet-Draft" value="draft-ietf-sidrops-aspa-profile-31"/>
+        </reference>
+        <!--draft-ietf-sidrops-aspa-verification-31
+        IESG state: In Last Call as of 11/1/26
+        -->
+        <reference anchor="I-D.ietf-sidrops-aspa-verification" target="https://datatracker.ietf.org/doc/html/draft-ietf-sidrops-aspa-verification-31">
+          <front>
+            <title>BGP AS_PATH Verification Based on Autonomous System Provider Authorization (ASPA) Objects</title>
+            <author fullname="Alexander Azimov" initials="A." surname="Azimov">
+              <organization>Yandex</organization>
+            </author>
+            <author fullname="Eugene Bogomazov" initials="E." surname="Bogomazov">
+              <organization>Qrator Labs</organization>
+            </author>
+            <author fullname="Randy Bush" initials="R." surname="Bush">
+              <organization>Internet Initiative Japan &amp; Arrcus, Inc.</organization>
+            </author>
+            <author fullname="Keyur Patel" initials="K." surname="Patel">
+              <organization>Arrcus</organization>
+            </author>
+            <author fullname="Job Snijders" initials="J." surname="Snijders">
+              <organization>BSD Software Development</organization>
+            </author>
+            <author fullname="Kotikalapudi Sriram" initials="K." surname="Sriram">
+              <organization>USA National Institute of Standards and Technology</organization>
+            </author>
+            <date day="17" month="November" year="2026"/>
+            <abstract>
+              <t>This document describes procedures that make use of Autonomous System Provider Authorization (ASPA) objects in the Resource Public Key Infrastructure (RPKI) to verify the Border Gateway Protocol (BGP) AS_PATH attribute of advertised routes. This AS_PATH verification enhances routing security by adding means to detect and mitigate route leaks and AS_PATH manipulations.</t>
+            </abstract>
+          </front>
+          <seriesInfo name="Internet-Draft" value="draft-ietf-sidrops-aspa-verification-31"/>
+        </reference>
+        <reference anchor="How-to-break" target="https://cds.cern.ch/record/2805326">
+          <front>
+            <title>How to break the Internet: a talk about outages that never happened</title>
+            <author fullname="Job Snijders"/>
+            <date month="March" year="2022"/>
+          </front>
+          <refcontent>CERN Academic Training Lecture Regular Programme; 2021-2022</refcontent>
+        </reference>
+        <reference anchor="CA-Outage1" target="https://www.arin.net/announcements/20200813/">
+          <front>
+            <title>RPKI Service Notice Update</title>
+            <author>
+              <organization>ARIN</organization>
+            </author>
+            <date month="August" year="2020"/>
+          </front>
+        </reference>
+        <reference anchor="CA-Outage2" target="https://www.ripe.net/ripe/mail/archives/routing-wg/2021-April/004314.html">
+          <front>
+            <title>Issue affecting rsync RPKI repository fetching</title>
+            <author fullname="Ties de Kock" surname="de Kock" initials="T."> 
+              <organization>RIPE NCC</organization>
+            </author>
+            <date month="April" year="2021"/>
+          </front>
+            <refcontent>message to the RIPE Routing Working Group mailing list</refcontent>
+        </reference>
+        <reference anchor="CA-Outage3" target="https://mail.lacnic.net/pipermail/lacnog/2023-April/009471.html">
+          <front>
+            <title>problemas con el TA de RPKI de LACNIC</title>
+            <author fullname="Job Snijders"/>
+            <date month="April" year="2023"/>
+          </front>
+          <refcontent>message to the Latin America and Caribbean Region Network Operators Group mailing list</refcontent>
+        </reference>
+        <reference anchor="CA-Outage4" target="https://lists.afrinic.net/pipermail/dbwg/2023-November/000493.html">
+          <front>
+            <title>AFRINIC RPKI VRP graph for November 2023 - heavy fluctuations affecting 2 members</title>
+            <author fullname="Job Snijders"/>
+            <date month="November" year="2023"/>
+          </front>
+          <refcontent>message to the AFRINIC Database Working Group mailing list</refcontent>
+        </reference>
+        <reference anchor="NIST" target="https://rpki-monitor.antd.nist.gov/">
+          <front>
+            <title>NIST RPKI Monitor</title>
+            <author>
+              <organization>NIST</organization>
+            </author>
+            <date month="January" year="2024"/>
+          </front>
+        </reference>
+        <reference anchor="Side-Effect" target="https://labs.ripe.net/author/stucchimax/a-bgp-side-effect-of-rpki/">
+          <front>
+            <title>A BGP Side Effect of RPKI</title>
+            <author fullname="Massimiliano Stucchi"/>
+            <date month="February" year="2024"/>
+          </front>
+        </reference>
+        <reference anchor="CIDR_Report" target="https://www.cidr-report.org/as2.0/">
+          <front>
+            <title>CIDR REPORT</title>
+            <author fullname="Geoff Huston"/>
+            <date month="May" year="2026"/>
+          </front>
+        </reference>
+      </references>
+    </references>
+
+    <section numbered="false">
+      <name>Acknowledgements</name>
+      <t>
+      The authors would like to thank
+      <contact fullname="Aaron Groom"/>,
+      <contact fullname="Wouter Prins"/>,
+      <contact fullname="Gunnar Guðvarðarson"/>,
+      <contact fullname="Nick Hilliard"/>,
+      <contact fullname="William McCall"/>,
+      <contact fullname="Theo Buehler"/>,
+      <contact fullname="Jeffrey Haas"/>,
+      <contact fullname="Luigi Iannone"/>,
+      <contact fullname="Mohamed Boucadair"/>,
+      <contact fullname="Scott Kelly"/>,
+      <contact fullname="Susan Hares"/>,
+      <contact fullname="John Scudder"/>,
+      <contact fullname="Gunter Van de Velde"/>,
+      <contact fullname="Donald Sharp"/>,
+      <contact fullname="Mahesh Jethanandani"/>,
+      <contact fullname="Ketan Talaulikar"/>,
+      and
+      <contact fullname="Henry Thompson"/>
+      for their helpful review of this document.
+      </t>
+    </section>
+  </back>
+</rfc>
