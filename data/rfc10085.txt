@@ -1,0 +1,590 @@
+﻿
+
+
+
+Internet Engineering Task Force (IETF)                           J. Haas
+Request for Comments: 10085                                          HPE
+Category: Standards Track                                  W. Henderickx
+ISSN: 2070-1721                                               A. Simpson
+                                                                   Nokia
+                                                           December 2026
+
+
+              BGP Flow Specification Redirect-to-IP Action
+
+Abstract
+
+   RFC 8955 defines an extension to BGP that allows for the
+   dissemination of traffic Flow Specifications.  The primary
+   application for many network operators is the distribution of traffic
+   filtering actions for Distributed Denial-of-Service (DDoS)
+   mitigation.  RFC 8955 also defines a redirect-to-VRF (Virtual Routing
+   and Forwarding) action for policy-based forwarding.  This mechanism
+   can be difficult to use, particularly in networks without Layer 3 VPN
+   infrastructure.
+
+   This document defines a new redirect-to-IP Flow Specification action
+   that provides a simpler method of policy-based forwarding.  The
+   details of the action, including the IPv4 or IPv6 target address, are
+   encoded in newly defined BGP extended communities (see RFC 4360).
+
+Status of This Memo
+
+   This is an Internet Standards Track document.
+
+   This document is a product of the Internet Engineering Task Force
+   (IETF).  It represents the consensus of the IETF community.  It has
+   received public review and has been approved for publication by the
+   Internet Engineering Steering Group (IESG).  Further information on
+   Internet Standards is available in Section 2 of RFC 7841.
+
+   Information about the current status of this document, any errata,
+   and how to provide feedback on it may be obtained at
+   https://www.rfc-editor.org/info/rfc10085.
+
+Copyright Notice
+
+   Copyright (c) 2026 IETF Trust and the persons identified as the
+   document authors.  All rights reserved.
+
+   This document is subject to BCP 78 and the IETF Trust's Legal
+   Provisions Relating to IETF Documents
+   (https://trustee.ietf.org/license-info) in effect on the date of
+   publication of this document.  Please review these documents
+   carefully, as they describe your rights and restrictions with respect
+   to this document.  Code Components extracted from this document must
+   include Revised BSD License text as described in Section 4.e of the
+   Trust Legal Provisions and are provided without warranty as described
+   in the Revised BSD License.
+
+Table of Contents
+
+   1.  Introduction
+     1.1.  Requirements Language
+   2.  Redirect-to-IP Extended Communities
+     2.1.  Validation Procedures
+       2.1.1.  Redirect-to-IP Extended Community Validation Procedure
+     2.2.  Redirecting Matching Flow Specification Traffic
+       2.2.1.  Interactions with the Redirect-to-VRF Extended
+               Community
+       2.2.2.  Interactions with Other Flow Specification Traffic
+               Filtering Actions
+   3.  Security Considerations
+   4.  Operational Considerations
+   5.  IANA Considerations
+   6.  References
+     6.1.  Normative References
+     6.2.  Informative References
+   Acknowledgements
+   Contributors
+   Authors' Addresses
+
+1.  Introduction
+
+   [RFC8955] defines an extension to BGP that allows for the
+   dissemination of traffic Flow Specifications.  The primary
+   application for many network operators is the distribution of traffic
+   filtering actions for DDoS mitigation.
+
+   Every Flow Specification route is a rule, consisting of a matching
+   part encoded in the BGP Network Layer Reachability Information (NLRI)
+   field and an action part encoded in one or more BGP extended
+   communities [RFC4360].  Flow Specification defines filter actions
+   such as discard and rate limit.  It also defines a redirect-to-VRF
+   (Virtual Routing and Forwarding) action for policy-based forwarding.
+   Implementing the redirect-to-VRF action for redirecting traffic
+   toward an alternate destination is useful for DDoS mitigation, but it
+   can be complex and cumbersome, particularly in networks without a
+   Layer 3 VPN infrastructure.
+
+   This document specifies a new redirect-to-IP Flow Specification
+   action that provides a method for policy-based forwarding to redirect
+   or copy matching traffic toward a specific IP address.  This method
+   of redirection and copying is simpler than the existing methods in
+   [RFC8955] and [RFC8956] to redirect traffic to a VRF.  The details of
+   the action, including the IPv4 or IPv6 target addresses, are encoded
+   in newly defined BGP extended communities.
+
+1.1.  Requirements Language
+
+   The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT",
+   "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY", and
+   "OPTIONAL" in this document are to be interpreted as described in
+   BCP 14 [RFC2119] [RFC8174] when, and only when, they appear in all
+   capitals, as shown here.
+
+2.  Redirect-to-IP Extended Communities
+
+   This document defines two new BGP extended communities.  The extended
+   communities have a type indicating they are transitive and IPv4-
+   address-specific or IPv6-address-specific, depending on whether the
+   redirection target address is IPv4 or IPv6.
+
+   For the IPv4-address-specific extended community [RFC4360], the IANA-
+   assigned sub-type value 0x0c indicates that the Global Administrator
+   and Local Administrator sub-fields encode a Flow Specification
+   "redirect-to-IPv4" action.  In the encoding of this action, the
+   4-octet Global Administrator sub-field encodes the IPv4 unicast
+   address that is the redirection target address and the 2-octet Local
+   Administrator sub-field is formatted as shown in Figure 1.
+
+   For the IPv6-address-specific extended community [RFC5701], the IANA-
+   assigned type 0x000c indicates that the Global Administrator and
+   Local Administrator sub-fields encode a Flow Specification "redirect-
+   to-IPv6" action.  In this encoding, the 16-octet Global Administrator
+   sub-field contains the IPv6 unicast address that is the redirection
+   target address and the 2-octet Local Administrator sub-field is again
+   formatted as shown in Figure 1.
+
+                      0                   1
+                      0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
+                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+                     |          Reserved           |C|
+                     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+
+                  Figure 1: Local Administrator Sub-field
+
+   In the Local Administrator sub-field, the least significant bit is
+   defined as the "C" (or copy) bit.  When the "C" bit is set to 1, the
+   redirection applies to copies of the matching packets and not to the
+   original traffic stream.
+
+   All bits other than the "C" bit in the Local Administrator sub-field
+   MUST be set to 0 by the originating BGP speaker and ignored by
+   receiving BGP speakers.
+
+2.1.  Validation Procedures
+
+   Additional validation checks apply to Flow Specification routes using
+   the procedures defined in this document.  It MUST be possible to
+   disable these additional validation checks on a per-EBGP (External
+   BGP) session basis.
+
+   The validation check described in [RFC8955] and [RFC8956], and
+   revised in [RFC9117], MUST also, by default, be applied to received
+   Flow Specification routes with a redirect-to-IP extended community,
+   as it is to all types of Flow Specification routes.  When this check
+   is applied, a Flow Specification route with a Destination Prefix
+   subcomponent that originated outside the local Autonomous System (AS)
+   is considered valid only if the neighbor AS implied in the AS_PATH
+   attribute is the neighbor AS of the unicast IP route that is the best
+   match of the destination prefix, and it is also the neighbor AS of
+   all unicast IP routes that are longer matches of the destination
+   prefix.
+
+   If the Flow Specification route has a nonempty AS_PATH, and any
+   AS_PATH path segment is of the type AS_SET or AS_CONFED_SET, then the
+   extended community is considered "invalid".  This procedure is
+   similar to that in Section 3 of [RFC9774].
+
+2.1.1.  Redirect-to-IP Extended Community Validation Procedure
+
+   BGP speakers that support the extended communities defined in this
+   document MUST also, by default, apply additional validation rules
+   when receiving a Flow Specification route with these extended
+   communities.
+
+   If the Flow Specification route has a null/empty AS_PATH, or an
+   AS_PATH with only local confederation elements [RFC5065], and the
+   resolving route of the target address is a non-BGP route, then the
+   extended community is considered "valid".
+
+   When the best-match unicast route for the target address is a BGP
+   route, the router must consider a redirect-to-IPv4 or redirect-to-
+   IPv6 extended community to be invalid if the origin AS of the Flow
+   Specification route does not match the origin AS of the best-match
+   unicast route for the target address.  For example:
+
+   *  If the Flow Specification route has a nonempty AS_PATH indicating
+      the origin AS = X, and the resolving route of the target address
+      is a BGP route with a nonempty AS_PATH indicating the origin
+      AS = X, then the extended community is considered "valid".
+
+   *  If the Flow Specification route has a nonempty AS_PATH indicating
+      the origin AS = X, and the resolving route of the target address
+      is a BGP route with a nonempty AS_PATH indicating an origin AS
+      that is not X, then the extended community is considered
+      "invalid".
+
+   *  If the Flow Specification route has a null/empty AS_PATH, or an
+      AS_PATH with only local confederation elements, and the resolving
+      route of the target address is a BGP route with a null/empty
+      AS_PATH or an AS_PATH with only local confederation elements, then
+      the extended community is considered "valid".
+
+   *  If the Flow Specification route has a null/empty AS_PATH or an
+      AS_PATH with only local confederation elements, and the resolving
+      route of the target address is a BGP route that originated outside
+      the local AS or confederation, then the extended community is
+      considered "invalid".
+
+   *  If the Flow Specification route has a nonempty AS_PATH indicating
+      the origin AS = X, and the resolving route of the target address
+      is a BGP route with a null/empty AS_PATH or an AS_PATH with only
+      local confederation elements, or it is a non-BGP route, then the
+      extended community is considered "invalid".
+
+   If any of the above checks determine that a redirect-to-IP extended
+   community is invalid, the extended community MUST be ignored when
+   these validation procedures are enabled (Section 2.1) as if it were
+   not present in the route.
+
+2.2.  Redirecting Matching Flow Specification Traffic
+
+   Implementations MAY redirect and/or copy traffic from one AFI into an
+   endpoint identified by a redirect-to-IP extended community for a
+   different AFI, when supported.
+
+   For scaling purposes, redirection and/or copying of traffic SHOULD,
+   when possible, make use of load-balancing techniques.  Such
+   techniques are described below.
+
+   When a BGP speaker receives a Flow Specification route with a
+   redirect-to-IP extended community and this route represents the one
+   and only best path, it installs a traffic filtering rule that matches
+   the packets described by the NLRI field and redirects them (C = 0) or
+   copies them (C = 1) toward the IPv4 or IPv6 address in the extended
+   community's Global Administrator sub-field (the "target address").
+   The BGP speaker is expected to do a longest-prefix-match lookup of
+   the target address in the database it uses to resolve next-hop
+   addresses and then forward the redirected/copied packets based on the
+   resulting route (the "target route").
+
+   If the target route has multiple ECMP next hops, the redirected/
+   copied packets should be load-shared across these next hops according
+   to the router's ECMP configuration.  If the target address is invalid
+   or unreachable, then the extended community MUST be ignored.
+
+   If a BGP speaker receives a Flow Specification route with multiple
+   redirect-to-IP extended communities and this route represents the one
+   and only best path, it should load-share the redirected/copied
+   packets across all the target addresses according to its ECMP
+   configuration.
+
+   If the BGP speaker is not capable of redirecting and copying the same
+   packet as part of load-sharing, it SHOULD ignore the extended
+   communities with C = 0.  The intent is that if traffic cannot be both
+   redirected and copied, there is precedence for copying for
+   operational visibility.
+
+   If the BGP speaker is not capable of redirecting/copying a packet
+   toward multiple target addresses, it should deterministically select
+   one target address and ignore the others.
+
+   If a BGP speaker receives multiple Flow Specification routes for the
+   same Flow Specification NLRI and all of them are considered usable
+   paths for the best route according to the BGP speaker's multipath
+   configuration and each one carries one or more redirect-to-IP
+   extended communities, the BGP speaker should load-share the
+   redirected/copied packets across all the target addresses, with the
+   same fallback rules as discussed in the previous paragraph.  Note
+   that this situation does not require the BGP speaker to have multiple
+   peers.  (For example, BGP ADD-PATHs [RFC7911] could be used for the
+   Flow Specification address family.)
+
+2.2.1.  Interactions with the Redirect-to-VRF Extended Community
+
+   If a BGP speaker receives a Flow Specification route:
+
+   *  with one or more redirect-to-IP extended communities,
+
+   *  with one or more redirect-to-VRF (Section 7.4 of [RFC8955])
+      extended communities, and
+
+   *  the route represents the one and only best path
+
+   then the redirect-to-IP actions described above should be applied in
+   the context of the "target VRF" matching the redirect-to-VRF extended
+   community.  That is, the target addresses should be looked up in the
+   FIB of the target VRF.
+
+   If there are multiple redirect-to-VRF extended communities in the
+   route, the target VRF SHOULD be the one that matches the redirect-to-
+   VRF extended community with the highest numerical value treating the
+   extended communities as an unsigned 64-bit number in network byte
+   order.  If the BGP speaker is not capable of redirect-to-VRF followed
+   by redirect-to-IP, then it SHOULD give preference to performing the
+   redirect-to-VRF action and doing only longest-prefix-match forwarding
+   in the target VRF.
+
+   If a BGP speaker receives multiple Flow Specification routes for the
+   same Flow Specification NLRI, and all of them are considered best and
+   usable paths according to the BGP speaker's multipath configuration,
+   and they carry a combination of redirect-to-IP and redirect-to-VRF
+   extended communities, the BGP speaker SHOULD apply the redirect-to-IP
+   actions in the context of the target VRF as described above.  Note
+   that this situation does not require the BGP speaker to have multiple
+   peers.  (For example, BGP ADD-PATHs [RFC7911] could be used for the
+   Flow Specification address family.)
+
+2.2.2.  Interactions with Other Flow Specification Traffic Filtering
+        Actions
+
+   Traffic redirection or copying leverages the result of the lookup
+   operation in the database used to resolve next-hop addresses of the
+   target address carried in the redirect-to-IP extended communities.
+   The forwarding result of this operation typically is implemented as
+   an IP forwarding operation, or results in the matching traffic being
+   encapsulated in a tunnel.  This operation will generally short-
+   circuit other traffic filtering options for the redirected or copied
+   traffic.  As a result, the expected behaviors when redirect-to-IP is
+   implemented and the following other traffic filtering actions are
+   carried out with the Flow Specification route are:
+
+   Traffic Rate in bytes (Section 7.1 of [RFC8955]):
+      Redirected and copied traffic are subject to the traffic policing
+      mechanisms resulting from the lookup versus the next-hop database.
+      This traffic filtering action is thus ignored for traffic that is
+      redirected or copied.
+
+   Traffic Rate in packets (Section 7.2 of [RFC8955]):
+      Redirected and copied traffic are subject to the traffic policing
+      mechanisms resulting from the lookup versus the next-hop database.
+      This traffic filtering action is thus ignored for traffic that is
+      redirected or copied.
+
+   Terminal action (Section 7.3 of [RFC8955]):
+      Redirection of matching traffic is considered a terminating action
+      and the nonterminal action (T = 1) is ignored.  Copying of
+      matching traffic is considered a nonterminating action and the
+      terminal action bit's behavior is respected in implementations
+      that support copying.
+
+   Sampling (Section 7.3 of [RFC8955]):
+      Sampling MAY be done as part of the redirection/copy.
+
+   Traffic marking (Section 7.5 of [RFC8955]):
+      Redirected and copied traffic are subject to the traffic policing
+      mechanisms resulting from the lookup versus the next-hop database.
+      This traffic filtering action is thus ignored for traffic that is
+      redirected or copied.
+
+   Service Function Chain (SFC) classifier (Section 7.4 of
+   [RFC9015]):
+      Redirected and copied traffic are subject to the traffic policing
+      mechanisms resulting from the lookup versus the next-hop database.
+      This traffic filtering action is thus ignored for traffic that is
+      redirected or copied.
+
+   The redirect-to-IP extended community takes precedence over other
+   Flow Specification redirection extended community types unless the
+   specification of that community explicitly indicates a different
+   precedence versus the redirect-to-IP community type.
+
+3.  Security Considerations
+
+   The security considerations discussed in [RFC8955], [RFC8956], and
+   [RFC9117] also apply to this document.
+
+   A system that originates a Flow Specification route with a redirect-
+   to-IP extended community can cause many receivers of the Flow
+   Specification route to send traffic to a single next hop,
+   overwhelming that next hop and resulting in inadvertent or deliberate
+   denial of service.  This is particularly a concern when the redirect-
+   to-IP extended community is allowed to cross AS boundaries.  The
+   validation check described in Section 2.1 significantly reduces this
+   risk.
+
+   The C = 1 (copy) feature introduces an additional threat: when C = 1,
+   matching packets are forwarded normally to their original destination
+   and simultaneously copied to the target address.  A system that
+   originates a Flow Specification route with C = 1 that passes the
+   validation checks can cause receivers to copy matching traffic to a
+   destination outside the receiver's control.  Unlike C = 0, where
+   diverting the original flow may be operationally visible, C = 1
+   interception does not disrupt normal forwarding and may be harder to
+   detect.  The validation procedure in Section 2.1 reduces this risk.
+
+4.  Operational Considerations
+
+   Implementations supporting the redirect-to-IP feature will redirect
+   or copy traffic to a target address based on interactions with
+   subsystems and may do so in a dynamic manner.  These interactions
+   SHOULD be made visible in management systems used by operators to
+   ensure correct operations of this feature.  These interactions
+   include:
+
+   Routing:
+      Redirect-to-IP extended communities can change their validation
+      status based on the presence or absence of routes.  The
+      implementation SHOULD provide the ability to diagnose why a given
+      route does or does not validate versus the routing table.
+      Implementations MAY log such validation activity, but they MUST be
+      prepared to rate-limit this logging based on high rates of churn
+      in the routing system.
+
+   Target address resolution:
+      Redirect-to-IP extended communities can change their installed
+      redirection forwarding behavior based on the presence or absence
+      of resolvability of the target address in the database used to
+      resolve next-hop addresses on the local system.  The
+      implementation SHOULD provide the ability to determine what the
+      resolved target address's forwarding behavior is and SHOULD be
+      able to determine this for each redirect-to-IP extended community
+      attached to the Flow Specification route when more than one such
+      extended community is present.  Implementations MAY provide
+      logging facilities for the success or failure of such resolution
+      procedures for Flow Specification routes, but they MUST be
+      prepared to rate-limit this logging based on high rates of churn
+      in that database.
+
+   Conflicting redirect-to-IP extended communities:
+      Operators are able to configure either outright conflicting
+      redirect-to-IP extended communities or they can configure such
+      extended communities that an implementation is unable to process.
+      An example of this is simultaneously configuring extended
+      communities with C = 0 and C = 1.  Implementations SHOULD bring
+      such conflicts to the operators' attention through logging
+      mechanisms.
+
+5.  IANA Considerations
+
+   IANA has registered the "Flow Specification Redirect-to-IPv4"
+   extended community in the "Transitive IPv4-Address-Specific Extended
+   Community Sub-Types" registry
+   [IANA_bgp_extended_communities_trans_ipv4] within the "Border Gateway
+   Protocol (BGP) Extended Communities" registry group.  The Sub-Type
+   value is 0x0c.
+
+   IANA has registered the "Flow Specification Redirect-to-IPv6"
+   extended community in the "Transitive IPv6-Address-Specific Extended
+   Community Types" registry [IANA_bgp_extended_communities_trans_ipv6]
+   within the "Border Gateway Protocol (BGP) Extended Communities"
+   registry group.  The Type value is 0x000c.
+
+6.  References
+
+6.1.  Normative References
+
+   [IANA_bgp_extended_communities_trans_ipv4]
+              IANA, "Transitive IPv4-Address-Specific Extended Community
+              Sub-Types", <https://www.iana.org/assignments/bgp-
+              extended-communities>.
+
+   [IANA_bgp_extended_communities_trans_ipv6]
+              IANA, "Transitive IPv6-Address-Specific Extended Community
+              Types", <https://www.iana.org/assignments/bgp-extended-
+              communities>.
+
+   [RFC2119]  Bradner, S., "Key words for use in RFCs to Indicate
+              Requirement Levels", BCP 14, RFC 2119,
+              DOI 10.17487/RFC2119, March 1997,
+              <https://www.rfc-editor.org/info/rfc2119>.
+
+   [RFC4360]  Sangli, S., Tappan, D., and Y. Rekhter, "BGP Extended
+              Communities Attribute", RFC 4360, DOI 10.17487/RFC4360,
+              February 2006, <https://www.rfc-editor.org/info/rfc4360>.
+
+   [RFC5065]  Traina, P., McPherson, D., and J. Scudder, "Autonomous
+              System Confederations for BGP", RFC 5065,
+              DOI 10.17487/RFC5065, August 2007,
+              <https://www.rfc-editor.org/info/rfc5065>.
+
+   [RFC5701]  Rekhter, Y., "IPv6 Address Specific BGP Extended Community
+              Attribute", RFC 5701, DOI 10.17487/RFC5701, November 2009,
+              <https://www.rfc-editor.org/info/rfc5701>.
+
+   [RFC8174]  Leiba, B., "Ambiguity of Uppercase vs Lowercase in RFC
+              2119 Key Words", BCP 14, RFC 8174, DOI 10.17487/RFC8174,
+              May 2017, <https://www.rfc-editor.org/info/rfc8174>.
+
+   [RFC8955]  Loibl, C., Hares, S., Raszuk, R., McPherson, D., and M.
+              Bacher, "Dissemination of Flow Specification Rules",
+              RFC 8955, DOI 10.17487/RFC8955, December 2020,
+              <https://www.rfc-editor.org/info/rfc8955>.
+
+   [RFC8956]  Loibl, C., Ed., Raszuk, R., Ed., and S. Hares, Ed.,
+              "Dissemination of Flow Specification Rules for IPv6",
+              RFC 8956, DOI 10.17487/RFC8956, December 2020,
+              <https://www.rfc-editor.org/info/rfc8956>.
+
+   [RFC9015]  Farrel, A., Drake, J., Rosen, E., Uttaro, J., and L.
+              Jalil, "BGP Control Plane for the Network Service Header
+              in Service Function Chaining", RFC 9015,
+              DOI 10.17487/RFC9015, June 2021,
+              <https://www.rfc-editor.org/info/rfc9015>.
+
+   [RFC9117]  Uttaro, J., Alcaide, J., Filsfils, C., Smith, D., and P.
+              Mohapatra, "Revised Validation Procedure for BGP Flow
+              Specifications", RFC 9117, DOI 10.17487/RFC9117, August
+              2021, <https://www.rfc-editor.org/info/rfc9117>.
+
+   [RFC9774]  Kumari, W., Sriram, K., Hannachi, L., and J. Haas,
+              "Deprecation of AS_SET and AS_CONFED_SET in BGP",
+              RFC 9774, DOI 10.17487/RFC9774, May 2025,
+              <https://www.rfc-editor.org/info/rfc9774>.
+
+6.2.  Informative References
+
+   [RFC7911]  Walton, D., Retana, A., Chen, E., and J. Scudder,
+              "Advertisement of Multiple Paths in BGP", RFC 7911,
+              DOI 10.17487/RFC7911, July 2016,
+              <https://www.rfc-editor.org/info/rfc7911>.
+
+Acknowledgements
+
+   The authors would like to thank Han Nguyen and Robert Raszuk for
+   their feedback and suggestions.
+
+   Ines Robles contributed to the quality of this document as part of
+   review for the Routing Directorate.
+
+   Linda Dunbar contributed to the quality of this document as part of
+   review for the Operations Directorate.
+
+Contributors
+
+   James Uttaro
+   Individual Contributor
+   Email: jimmy.uttaro@gmail.com
+
+
+   Andy Karch
+   Cisco Systems
+   170 West Tasman Drive
+   San Jose, CA 95134
+   United States of America
+   Email: akarch@cisco.com
+
+
+   Saikat Ray
+   Individual Contributor
+   Email: raysaikat@gmail.com
+
+
+   David Smith
+   Cisco Systems
+   111 Wood Avenue South
+   Iselin, NJ 08830
+   United States of America
+   Email: djsmith@cisco.com
+
+
+   Pradosh Mohapatra
+   Individual Contributor
+   Email: pradosh@gmail.com
+
+
+   Matthieu Texier
+   Pragma Security
+   Email: matthieu@pragma-security.com
+
+
+Authors' Addresses
+
+   Jeffrey Haas
+   HPE
+   Email: jeffrey.haas@hpe.com
+
+
+   Wim Henderickx
+   Nokia
+   Copernicuslaan 50
+   2018 Antwerp
+   Belgium
+   Email: wim.henderickx@nokia.com
+
+
+   Adam Simpson
+   Nokia
+   Email: adam.1.simpson@nokia.com

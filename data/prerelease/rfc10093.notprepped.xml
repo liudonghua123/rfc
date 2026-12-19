@@ -1,0 +1,699 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+<?xml-stylesheet type="text/xsl" href="rfc2629.xslt" ?>
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" ipr="trust200902" docName="draft-ietf-idr-nhc-07" category="std" consensus="true" submissionType="IETF" xml:lang="en" number="10093" tocInclude="true" sortRefs="true" symRefs="true" version="3">
+  
+  <front>
+    <title abbrev="NHC">BGP Next Hop-Dependent Characteristics Attribute</title>
+    <seriesInfo name="RFC" value="10093"/>
+    <author initials="B." surname="Decraene" fullname="Bruno Decraene" role="editor">
+      <organization>Orange</organization>
+      <address>
+        <email>bruno.decraene@orange.com</email>
+      </address>
+    </author>
+    <author initials="K." surname="Kompella" fullname="Kireeti Kompella">
+      <organization>HPE</organization>
+      <address>
+        <email>kireeti.kompella@hpe.com</email>
+      </address>
+    </author>
+    <author initials="S." surname="Krier" fullname="Serge Krier">
+      <organization>Cisco Systems</organization>
+      <address>
+        <email>sekrier@cisco.com</email>
+      </address>
+    </author>
+    <author initials="S." surname="Mohanty" fullname="Satya Mohanty">
+      <organization>Zscaler</organization>
+      <address>
+        <email>smohanty@zscaler.com</email>
+      </address>
+    </author>
+    <author initials="J." surname="Scudder" fullname="John G. Scudder" role="editor">
+      <organization>HPE</organization>
+      <address>
+        <email>john.scudder@hpe.com</email>
+      </address>
+    </author>
+    <author initials="K." surname="Wang" fullname="Kevin Wang">
+      <organization>HPE</organization>
+      <address>
+        <email>kevin.wang@hpe.com</email>
+      </address>
+    </author>
+    <author initials="B." surname="Wen" fullname="Bin Wen">
+      <organization>Comcast</organization>
+      <address>
+        <email>Bin_Wen@comcast.com</email>
+      </address>
+    </author>
+    <date year="2026" month="December"/>
+    <area>RTG</area>
+    <workgroup>idr</workgroup>
+    <keyword>bgp</keyword>
+    <keyword>nhc</keyword>
+    <abstract>
+
+<t>RFC 5492 allows a BGP speaker to advertise its capabilities to a peer. When a route is propagated beyond the immediate peer, it is useful to allow certain characteristics to be conveyed further.  In particular, it is useful to advertise forwarding-plane features.</t>
+      <t>This specification defines a BGP transitive attribute to carry such information: the Next Hop-Dependent Characteristics Attribute (NHC). Unlike the capabilities defined by RFC 5492, the characteristics conveyed in the NHC apply solely to the routes advertised by the BGP UPDATE that contains the particular NHC.</t>
+    </abstract>
+  </front>
+  <middle>
+
+<section anchor="intro">
+      <name>Introduction</name>
+      <t><xref target="RFC5492"/> allows a Border Gateway Protocol (BGP) speaker to advertise its capabilities to a peer. When a route is propagated beyond the immediate peer, it is useful to allow certain characteristics to be conveyed further.  In particular, it may be useful to advertise forwarding-plane features.</t>
+      <t>This specification defines a BGP optional transitive attribute to carry such information, the "Next Hop-Dependent Characteristics Attribute", or NHC.</t>
+      <t>Since the NHC is intended chiefly for conveying information about forwarding-plane
+features, it needs to be regenerated whenever the BGP route's next hop is changed. Since this can't be guaranteed due to the properties of BGP transitive attributes (an intermediate router that doesn't support this specification would be expected to propagate the NHC opaque data), the NHC encodes the next hop of its originator or the router that most recently updated the attribute. If the NHC passes through a router that changes the next hop without regenerating the NHC, they will fail to match when later examined, and the recipient can act accordingly. This scheme allows NHC support to be introduced into a network incrementally. Informally, the intent is that:</t>
+      <ul spacing="normal">
+        <li>
+          <t>If a router is not changing the next hop, it can obliviously propagate the NHC just like any other optional transitive attribute.</t>
+        </li>
+        <li>
+          <t>If a router is changing the next hop, then it has to be able to vouch for every characteristic it includes in the NHC.</t>
+        </li>
+      </ul>
+      <t>Complete details are provided in <xref target="tbrc"/>.</t>
+      <t>An NHC carried in a given BGP UPDATE message conveys information that relates to all Network Layer Reachability Information (NLRI) advertised in that particular UPDATE, and only to those NLRI. A different UPDATE message originated by the same source might not include an NHC, and if so, the NLRI carried in that UPDATE would not be affected by the NHC. By implication, if a router wishes to use an NHC to describe all NLRI it originates, it needs to include an NHC with all those UPDATE messages.</t>
+      <t>Informally, a characteristic included in a given NHC should not be thought of as a characteristic of the next hop, but rather a characteristic of the path, which depends on the ability of the next hop to support it. Hence, it is said to be "dependent on" the next hop.</t>
+      <section anchor="requirements-language">
+        <name>Requirements Language</name>
+        <t>The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>", "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>", "<bcp14>SHALL
+NOT</bcp14>", "<bcp14>SHOULD</bcp14>", "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>", "<bcp14>NOT RECOMMENDED</bcp14>",
+"<bcp14>MAY</bcp14>", and "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as
+described in BCP 14 <xref target="RFC2119"/> <xref target="RFC8174"/> when, and only when, they
+appear in all capitals, as shown here.</t>
+
+</section>
+      <section anchor="terminology">
+        <name>Terminology</name>
+        <t>Throughout this document, "NHC" is used both to refer to the Next Hop-Dependent Characteristics Attribute itself and, when used adjectivally, to the framework and individual characteristics carried within that attribute.</t>
+        <t>Throughout this document, requirements directed at a "BGP speaker" apply only to BGP speakers that support this specification. A BGP speaker can be said to support this specification if support is present in the implementation and is enabled (or not disabled) in its configuration.</t>
+      </section>
+    </section>
+    <section anchor="tbrc">
+      <name>BGP Next Hop-Dependent Characteristics Attribute</name>
+      <section anchor="encoding">
+        <name>Encoding</name>
+        <t>The BGP Next Hop-Dependent Characteristics Attribute (NHC attribute, or just NHC) is an optional, transitive BGP path attribute with type code 39. The NHC always includes a network-layer address identifying the next hop of the route the NHC accompanies. The NHC signals information related to the forwarding-plane features, so it is desirable to make it transitive to ensure propagation across BGP speakers (e.g., route reflectors) that do not change the next hop and are therefore not in the forwarding path. The next hop data is to ensure correctness if it traverses BGP speakers that do not understand the NHC. This is further explained below.</t>
+        <t>The Attribute Data field of the NHC attribute is encoded as a header portion that identifies the router that created or most recently updated the attribute, followed by one or more Type-Length-Value (TLV) triples:</t>
+        <figure anchor="nhcformat">
+          <name>NHC Format</name>
+          <artset>
+            <artwork type="svg"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" height="256" width="528" viewBox="0 0 528 256" class="diagram" text-anchor="middle" font-family="monospace" font-size="13px" stroke-linecap="round">
+                <path d="M 8,64 L 8,112" fill="none" stroke="black"/>
+                <path d="M 8,144 L 8,176" fill="none" stroke="black"/>
+                <path d="M 8,208 L 8,224" fill="none" stroke="black"/>
+                <path d="M 264,64 L 264,96" fill="none" stroke="black"/>
+                <path d="M 392,64 L 392,96" fill="none" stroke="black"/>
+                <path d="M 520,64 L 520,112" fill="none" stroke="black"/>
+                <path d="M 520,144 L 520,176" fill="none" stroke="black"/>
+                <path d="M 520,208 L 520,224" fill="none" stroke="black"/>
+                <path d="M 8,64 L 520,64" fill="none" stroke="black"/>
+                <path d="M 8,96 L 520,96" fill="none" stroke="black"/>
+                <path d="M 8,160 L 520,160" fill="none" stroke="black"/>
+                <path d="M 8,224 L 520,224" fill="none" stroke="black"/>
+                <g class="text">
+                  <text x="16" y="36">0</text>
+                  <text x="176" y="36">1</text>
+                  <text x="336" y="36">2</text>
+                  <text x="496" y="36">3</text>
+                  <text x="16" y="52">0</text>
+                  <text x="32" y="52">1</text>
+                  <text x="48" y="52">2</text>
+                  <text x="64" y="52">3</text>
+                  <text x="80" y="52">4</text>
+                  <text x="96" y="52">5</text>
+                  <text x="112" y="52">6</text>
+                  <text x="128" y="52">7</text>
+                  <text x="144" y="52">8</text>
+                  <text x="160" y="52">9</text>
+                  <text x="176" y="52">0</text>
+                  <text x="192" y="52">1</text>
+                  <text x="208" y="52">2</text>
+                  <text x="224" y="52">3</text>
+                  <text x="240" y="52">4</text>
+                  <text x="256" y="52">5</text>
+                  <text x="272" y="52">6</text>
+                  <text x="288" y="52">7</text>
+                  <text x="304" y="52">8</text>
+                  <text x="320" y="52">9</text>
+                  <text x="336" y="52">0</text>
+                  <text x="352" y="52">1</text>
+                  <text x="368" y="52">2</text>
+                  <text x="384" y="52">3</text>
+                  <text x="400" y="52">4</text>
+                  <text x="416" y="52">5</text>
+                  <text x="432" y="52">6</text>
+                  <text x="448" y="52">7</text>
+                  <text x="464" y="52">8</text>
+                  <text x="480" y="52">9</text>
+                  <text x="496" y="52">0</text>
+                  <text x="512" y="52">1</text>
+                  <text x="64" y="84">Address</text>
+                  <text x="124" y="84">Family</text>
+                  <text x="196" y="84">Identifier</text>
+                  <text x="324" y="84">SAFI</text>
+                  <text x="420" y="84">Next</text>
+                  <text x="456" y="84">Hop</text>
+                  <text x="488" y="84">Len</text>
+                  <text x="8" y="132">~</text>
+                  <text x="144" y="132">Network</text>
+                  <text x="208" y="132">Address</text>
+                  <text x="252" y="132">of</text>
+                  <text x="284" y="132">Next</text>
+                  <text x="320" y="132">Hop</text>
+                  <text x="380" y="132">(variable)</text>
+                  <text x="520" y="132">~</text>
+                  <text x="8" y="196">~</text>
+                  <text x="204" y="196">Characteristic</text>
+                  <text x="284" y="196">TLVs</text>
+                  <text x="348" y="196">(variable)</text>
+                  <text x="520" y="196">~</text>
+                </g>
+              </svg>
+            </artwork>
+            <artwork type="ascii-art"><![CDATA[
+    0                   1                   2                   3
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |   Address Family Identifier   |     SAFI      | Next Hop Len  |
+   +-------------------------------+---------------+---------------+
+   |                                                               |
+   ~             Network Address of Next Hop (variable)            ~
+   |                                                               |
+   +---------------------------------------------------------------+
+   |                                                               |
+   ~                 Characteristic TLVs (variable)                ~
+   |                                                               |
+   +---------------------------------------------------------------+
+]]></artwork>
+          </artset>
+        </figure>
+        <t>The meanings of the header fields (Address Family Identifier, Subsequent Address Family Identifier ("SAFI"), Length of Next Hop Network Address ("Next Hop Len"), and Network Address of Next Hop) are as given in <xref section="3" sectionFormat="of" target="RFC4760"/>.</t>
+        <t>In turn, each characteristic is a TLV:</t>
+        <figure>
+          <name>Characteristic TLV Format</name>
+          <artset>
+            <artwork type="svg"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" height="192" width="528" viewBox="0 0 528 192" class="diagram" text-anchor="middle" font-family="monospace" font-size="13px" stroke-linecap="round">
+                <path d="M 8,64 L 8,112" fill="none" stroke="black"/>
+                <path d="M 8,144 L 8,160" fill="none" stroke="black"/>
+                <path d="M 264,64 L 264,96" fill="none" stroke="black"/>
+                <path d="M 520,64 L 520,112" fill="none" stroke="black"/>
+                <path d="M 520,144 L 520,160" fill="none" stroke="black"/>
+                <path d="M 8,64 L 520,64" fill="none" stroke="black"/>
+                <path d="M 8,96 L 520,96" fill="none" stroke="black"/>
+                <path d="M 8,160 L 520,160" fill="none" stroke="black"/>
+                <g class="text">
+                  <text x="16" y="36">0</text>
+                  <text x="176" y="36">1</text>
+                  <text x="336" y="36">2</text>
+                  <text x="496" y="36">3</text>
+                  <text x="16" y="52">0</text>
+                  <text x="32" y="52">1</text>
+                  <text x="48" y="52">2</text>
+                  <text x="64" y="52">3</text>
+                  <text x="80" y="52">4</text>
+                  <text x="96" y="52">5</text>
+                  <text x="112" y="52">6</text>
+                  <text x="128" y="52">7</text>
+                  <text x="144" y="52">8</text>
+                  <text x="160" y="52">9</text>
+                  <text x="176" y="52">0</text>
+                  <text x="192" y="52">1</text>
+                  <text x="208" y="52">2</text>
+                  <text x="224" y="52">3</text>
+                  <text x="240" y="52">4</text>
+                  <text x="256" y="52">5</text>
+                  <text x="272" y="52">6</text>
+                  <text x="288" y="52">7</text>
+                  <text x="304" y="52">8</text>
+                  <text x="320" y="52">9</text>
+                  <text x="336" y="52">0</text>
+                  <text x="352" y="52">1</text>
+                  <text x="368" y="52">2</text>
+                  <text x="384" y="52">3</text>
+                  <text x="400" y="52">4</text>
+                  <text x="416" y="52">5</text>
+                  <text x="432" y="52">6</text>
+                  <text x="448" y="52">7</text>
+                  <text x="464" y="52">8</text>
+                  <text x="480" y="52">9</text>
+                  <text x="496" y="52">0</text>
+                  <text x="512" y="52">1</text>
+                  <text x="116" y="84">Characteristic</text>
+                  <text x="196" y="84">Code</text>
+                  <text x="372" y="84">Characteristic</text>
+                  <text x="460" y="84">Length</text>
+                  <text x="8" y="132">~</text>
+                  <text x="196" y="132">Characteristic</text>
+                  <text x="280" y="132">Value</text>
+                  <text x="348" y="132">(variable)</text>
+                  <text x="520" y="132">~</text>
+                </g>
+              </svg>
+            </artwork>
+            <artwork type="ascii-art"><![CDATA[
+    0                   1                   2                   3
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |      Characteristic Code      |      Characteristic Length    |
+   +-------------------------------+-------------------------------+
+   |                                                               |
+   ~                Characteristic Value (variable)                ~
+   |                                                               |
+   +---------------------------------------------------------------+
+]]></artwork>
+          </artset>
+        </figure>
+        <dl>
+          <dt>Characteristic Code:</dt>
+          <dd>
+            <t>A two-octet unsigned integer that indicates the type of characteristic advertised and unambiguously identifies an individual characteristic. Values are taken from the registry (<xref target="iana"/>).</t>
+          </dd>
+          <dt>Characteristic Length:</dt>
+          <dd>
+            <t>A two-octet unsigned integer that indicates the length, in octets, of the Characteristic Value field.  A length of 0 indicates that the Characteristic Value field is zero-length, i.e., it has a null value.</t>
+          </dd>
+          <dt>Characteristic Value:</dt>
+          <dd>
+            <t>A variable-length field.  It is interpreted according to the value of the Characteristic Code.</t>
+          </dd>
+        </dl>
+        <t>A BGP speaker <bcp14>MUST NOT</bcp14> include more than one instance of a characteristic with the same Characteristic Code, Characteristic Length, and Characteristic Value.  Note, however, that processing multiple instances of such a characteristic does not require special handling, as additional instances do not change the meaning of the announced characteristic; thus, a BGP speaker <bcp14>MUST</bcp14> be prepared to accept such multiple instances.</t>
+        <t>BGP speakers <bcp14>MAY</bcp14> include more than one instance of a characteristic (as identified by the Characteristic Code) with different Characteristic Values.  Processing of these characteristic instances is specific to the Characteristic Code and <bcp14>MUST</bcp14> be described in the document introducing the new characteristic.</t>
+        <t>Characteristic TLVs <bcp14>MUST</bcp14> be placed in the NHC in increasing order of Characteristic Code. (In the event of multiple instances of a characteristic with the same Characteristic Code as discussed above, no further sorting order is defined here.)  Although the major sorting order is mandated, an implementation <bcp14>MUST</bcp14> be prepared to consume characteristics in any order for robustness reasons.</t>
+      </section>
+      <section anchor="sending">
+        <name>Sending the NHC</name>
+        <t>Suppose a BGP speaker S has a route R it wishes to advertise with next hop N to its peer.</t>
+        <t>If S is originating R into BGP, it <bcp14>MAY</bcp14> include an NHC attribute with it that carries characteristic TLVs that describe aspects of R. S <bcp14>MUST</bcp14> set the next hop depicted in the header portion of the NHC to be equal to N, using the encoding given above.</t>
+        <t>If S has received R from some other BGP speaker, two possibilities exist. First, S could be propagating R without changing N. In that case, S does not need to take any special action; it <bcp14>SHOULD</bcp14> simply propagate the NHC unchanged unless specifically configured otherwise. Indeed, we observe that this is no different from the default action a BGP speaker takes with an unrecognized optional transitive attribute -- it is treated as opaque data and propagated.</t>
+        <t>Second, S could be changing R in some way, and in particular, it could be changing N. If S has changed N, it <bcp14>MUST NOT</bcp14> propagate the NHC unchanged. It <bcp14>SHOULD</bcp14> include a newly constructed NHC attribute with R, constructed as described above in the "originating R into BGP" case. Any given characteristic TLV carried by the newly constructed NHC attribute might use information from the received NHC attribute as input to its construction, possibly as straightforwardly as simply copying the TLV. The details of how the characteristics in the new NHC are constructed are specific to the definition of each characteristic. Any characteristic TLVs received by S that are for characteristics not supported by S will not be included in the newly constructed NHC attribute S includes with R.</t>
+        <t>An implementation <bcp14>SHOULD</bcp14> propagate the NHC and its contained characteristics by default. An implementation <bcp14>SHOULD</bcp14> provide configuration control of whether any given characteristic is propagated. An implementation <bcp14>MAY</bcp14> provide finer-grained control on propagation based on attributes of the peering session, as discussed in <xref target="Security"/>.</t>
+        <t>Due to the nature of BGP optional transitive path attributes, any BGP speaker that does not support this specification will propagate the NHC, the requirements of this section notwithstanding. However, such a speaker will not update the NHC.</t>
+        <t>Certain NLRI formats do not include a next hop at all, one example being the Flow Specification NLRI <xref target="RFC8955"/>. The NHC <bcp14>MUST NOT</bcp14> be sent with such NLRI.</t>
+        <section anchor="llnh">
+          <name>Link-Local-Only Next Hops</name>
+          <t>In some cases, the BGP speaker sending a route might encode only a link-local address and no global address. In such a case, a problem arises because there is no expectation of global uniqueness of such an address, and the "semantic match" discussed in <xref target="receiving"/> could yield a false positive. An illustration is provided in <xref target="falsepos"/>.</t>
+          <t>To mitigate this problem, if a BGP speaker constructs a route whose next hop has no global part, it <bcp14>MUST</bcp14> include a BGPID TLV (<xref target="bgpid"/>).</t>
+        </section>
+        <section anchor="nhcaggregation">
+          <name>Aggregation</name>
+          <t>When aggregating routes, the above rules for constructing a new NHC <bcp14>MUST</bcp14> be followed. The decision of whether to include the NHC with the aggregate route and what its form will be depends, in turn, on whether any characteristics are eligible to be included with the aggregate route.  If there are no eligible characteristics, the NHC <bcp14>MUST NOT</bcp14> be included.</t>
+          <t>The specification for an individual characteristic must define how that characteristic is to be aggregated. If no rules are defined for a given characteristic, that characteristic <bcp14>MUST NOT</bcp14> be aggregated.</t>
+          <aside>
+            <t>Note: Route aggregation is described in <xref target="RFC4271"/>. Although prefix aggregation -- combining two or more more-specific prefixes to form one less-specific prefix -- is one application of aggregation, we observe that another is when two or more routes for the same prefix are selected to be used for multipath forwarding.</t>
+          </aside>
+        </section>
+        <section anchor="when-next-hop-resolution-is-irrelevant-to-forwarding">
+          <name>When Next Hop Resolution is Irrelevant to Forwarding</name>
+          <t>In some cases, forwarding routes can be derived from a BGP route without regard to its next hop. One example is when the Tunnel Encapsulation Attribute <xref target="RFC9012"/> Tunnel Egress Endpoint Sub-TLV is used to point to a remote router. (The final paragraph of <xref section="7.2" sectionFormat="of" target="RFC9012"/> includes a warning about this case.)</t>
+          <t>The use of the NHC is not completely precluded in such scenarios. The principle to be followed is that the router that attaches the attribute needs to have reliable knowledge that the information it includes with the NHC accurately depicts the forwarding plane that packets will encounter when forwarded according to the route. If the router cannot accurately make that determination, it <bcp14>MUST NOT</bcp14> attach the NHC.</t>
+          <t>A remaining concern pertains to intermediate routers. It's possible that such a router might not support this specification and might change some aspect of the route that affects forwarding without changing the next hop. An example is if a route carried a Tunnel Encapsulation Attribute that was stripped by an intermediate router. Such scenarios are fraught with danger even in the absence of the NHC but are not precluded by the protocol.</t>
+          <t>Owing to these considerations, use of the NHC in situations where forwarding is, or might be, noncongruent with the next hop should be done with care.</t>
+        </section>
+        <section anchor="anycast">
+          <name>Anycast Next Hops</name>
+          <t>In the corner case where multiple nodes use the same IP address as their BGP next hop, such as with anycast nodes as described in <xref target="RFC4786"/>, a BGP speaker <bcp14>MUST NOT</bcp14> advertise a given characteristic unless all nodes sharing this same IP address support this characteristic. The network operator operating those anycast nodes is responsible for ensuring that an anycast node does not advertise a characteristic not supported by all nodes sharing this anycast address.  The means for accomplishing this are beyond the scope of this document.</t>
+        </section>
+      </section>
+      <section anchor="receiving">
+        <name>Receiving the NHC</name>
+        <t>An implementation receiving routes with an NHC <bcp14>SHOULD NOT</bcp14> discard the attribute or its contained characteristics by default. An implementation <bcp14>SHOULD</bcp14> provide configuration control of whether any given characteristic is processed. An implementation <bcp14>MAY</bcp14> provide finer-grained control on propagation based on attributes of the peering session, as discussed in <xref target="Security"/>.</t>
+        <t>When a BGP speaker receives a BGP route that includes the NHC, it <bcp14>MUST</bcp14> compare the address given in the header portion of the NHC and illustrated in <xref target="nhcformat"/> to the next hop of the BGP route. (An exception is discussed in <xref target="rcv_bgpid"/>.) If the two match, the NHC may be further processed. If the two do not match, it means that some intermediate BGP speaker that handled the route in transit both does not support NHC and changed the next hop of the route. In this case, the contents of the NHC cannot be used, and the NHC <bcp14>MUST</bcp14> be discarded without further processing, except that the contents <bcp14>MAY</bcp14> be logged.</t>
+        <t>In considering whether the next hop "matches", a semantic match is sought. While bit-for-bit equality is a trivial test of matching, there may be certain cases where the two are not bit-for-bit equal but still "match". An example is when an MP_REACH Next Hop encodes both a global and a link-local IPv6 address. In that case, the link-local address might be removed during Internal BGP (IBGP) propagation, but the two would still be considered to match if they were equal on the global part. See <xref section="3" sectionFormat="of" target="RFC2545"/>. In other cases, only a link-local address might be present. This is discussed in <xref target="llnh"/>; in such a case, further information is required to permit matching. This is discussed in <xref target="bgpid"/>.</t>
+        <t>A BGP speaker receiving a Characteristic Code that it supports behaves as defined in the document defining the Characteristic Code. A BGP speaker receiving a Characteristic Code that it does not support <bcp14>MUST</bcp14> ignore that Characteristic Code. In particular, the receipt of an unrecognized Characteristic Code <bcp14>MUST NOT</bcp14> be handled as an error.</t>
+        <t>The presence of a characteristic <bcp14>SHOULD NOT</bcp14> influence route selection or route preference, unless at least one of the following applies:</t>
+        <ul spacing="normal">
+          <li>
+            <t>tunneling is used to reach the BGP next hop;</t>
+          </li>
+          <li>
+            <t>the selected route has been learned from External BGP, i.e., the next hop is in a different Autonomous System (AS);</t>
+          </li>
+          <li>
+            <t>the configuration specifies otherwise (see below).</t>
+          </li>
+        </ul>
+        <t>Indeed, it is generally impossible for a node to know that all BGP routers of the AS will understand a given characteristic, and if different routers within an AS were to use a different preference for a route, forwarding loops could result unless tunneling is used to reach the BGP next hop. Following this reasoning, if the administrator of the network is confident that all routers within the AS will interpret the presence of the characteristic in the same way, they could relax this restriction by configuration.</t>
+        <t>In cases where a BGP speaker receives a route for prefix P with next hop N that carries an NHC, and also receives a different route for P with next hop N that carries either no NHC or an NHC with conflicting content, this may indicate a configuration error (see <xref target="anycast"/>), although it is only one of many possible causes. In such a case, an implementation <bcp14>MAY</bcp14> log an error to help diagnose the potential problem.</t>
+        <section anchor="receiving-private-or-experimental-characteristics">
+          <name>Receiving Private or Experimental Characteristics</name>
+          <t>The characteristic code point space includes ranges designated for Private and Experimental uses (<xref target="iana"/>). When receiving routes that include the NHC from an external peer, the local BGP speaker <bcp14>SHOULD</bcp14> disregard and remove any characteristics from these ranges unless it has been explicitly configured to accept them. In this context, "external peer" means an EBGP peer located in a neighboring AS (that is not a member of the local confederation if confederations <xref target="RFC5065"/> are in use).</t>
+        </section>
+      </section>
+      <section anchor="attribute-error-handling">
+        <name>Attribute Error Handling</name>
+        <t>An NHC is considered malformed if the length of the attribute, encoded in the Attribute Length field of the BGP Path Attribute header (<xref section="4.3" sectionFormat="of" target="RFC4271"/>), is inconsistent with the lengths of the contained characteristic TLVs. In other words, the sum of the sizes (Characteristic Length plus 4) of the contained characteristic TLVs, plus the length of the NHC header (<xref target="nhcformat"/>), <bcp14>MUST</bcp14> be equal to the overall Attribute Length.</t>
+        <t>A BGP UPDATE message with a malformed NHC <bcp14>SHALL</bcp14> be handled using the approach of "attribute discard" defined in <xref target="RFC7606"/>. ("Attribute discard" is warranted since characteristics are expected not to influence route selection; see <xref target="receiving"/> for a more detailed analysis.)</t>
+        <t>Unknown Characteristic Codes <bcp14>MUST NOT</bcp14> be considered to be an error.</t>
+        <t>An NHC that contains no characteristic TLVs <bcp14>MAY</bcp14> be considered malformed, although it is observed that the prescribed behavior of "attribute discard" is semantically no different from that of having no TLVs to process.</t>
+        <t>There is no reason to propagate an NHC that contains no characteristic TLVs, and so such NHCs <bcp14>MUST NOT</bcp14> be further propagated.</t>
+        <t>A document that specifies a new NHC Characteristic should provide specifics regarding what constitutes an error for that new characteristic TLV.</t>
+        <t>If a characteristic TLV is malformed, that characteristic TLV <bcp14>SHOULD</bcp14> be ignored and removed.  Other characteristic TLVs <bcp14>MUST</bcp14> be processed as usual. If a given characteristic TLV requires different error-handling treatment than described in the previous sentences, its specification should provide specifics about any differences compared to the defaults described above.</t>
+      </section>
+    </section>
+    <section anchor="bgpid">
+      <name>BGP Identifier Characteristic</name>
+      <t>As discussed in <xref target="llnh"/>, it might be possible that a route could be constructed that has no global part in its next hop. To provide uniqueness in this case, it is sufficient to associate the BGP Identifier and AS Number of the router that constructs such a route. The BGP Identifier Characteristic (BGPID) provides a way to convey this information if required. In the following subsection, the term "sender" means the router that has constructed the next hop and is constructing the BGPID.</t>
+      <section anchor="encoding-1">
+        <name>Encoding</name>
+        <t>The BGPID has Characteristic Code 3, has Characteristic Length 8, and carries as its value the BGP Identifier and AS Number of its sender:</t>
+        <figure>
+          <name>BGPID TLV Format</name>
+          <artset>
+            <artwork type="svg"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" height="192" width="528" viewBox="0 0 528 192" class="diagram" text-anchor="middle" font-family="monospace" font-size="13px" stroke-linecap="round">
+                <path d="M 8,64 L 8,160" fill="none" stroke="black"/>
+                <path d="M 264,64 L 264,96" fill="none" stroke="black"/>
+                <path d="M 520,64 L 520,160" fill="none" stroke="black"/>
+                <path d="M 8,64 L 520,64" fill="none" stroke="black"/>
+                <path d="M 8,96 L 520,96" fill="none" stroke="black"/>
+                <path d="M 8,128 L 520,128" fill="none" stroke="black"/>
+                <path d="M 8,160 L 520,160" fill="none" stroke="black"/>
+                <g class="text">
+                  <text x="16" y="36">0</text>
+                  <text x="176" y="36">1</text>
+                  <text x="336" y="36">2</text>
+                  <text x="496" y="36">3</text>
+                  <text x="16" y="52">0</text>
+                  <text x="32" y="52">1</text>
+                  <text x="48" y="52">2</text>
+                  <text x="64" y="52">3</text>
+                  <text x="80" y="52">4</text>
+                  <text x="96" y="52">5</text>
+                  <text x="112" y="52">6</text>
+                  <text x="128" y="52">7</text>
+                  <text x="144" y="52">8</text>
+                  <text x="160" y="52">9</text>
+                  <text x="176" y="52">0</text>
+                  <text x="192" y="52">1</text>
+                  <text x="208" y="52">2</text>
+                  <text x="224" y="52">3</text>
+                  <text x="240" y="52">4</text>
+                  <text x="256" y="52">5</text>
+                  <text x="272" y="52">6</text>
+                  <text x="288" y="52">7</text>
+                  <text x="304" y="52">8</text>
+                  <text x="320" y="52">9</text>
+                  <text x="336" y="52">0</text>
+                  <text x="352" y="52">1</text>
+                  <text x="368" y="52">2</text>
+                  <text x="384" y="52">3</text>
+                  <text x="400" y="52">4</text>
+                  <text x="416" y="52">5</text>
+                  <text x="432" y="52">6</text>
+                  <text x="448" y="52">7</text>
+                  <text x="464" y="52">8</text>
+                  <text x="480" y="52">9</text>
+                  <text x="496" y="52">0</text>
+                  <text x="512" y="52">1</text>
+                  <text x="100" y="84">Characteristic</text>
+                  <text x="180" y="84">Code</text>
+                  <text x="208" y="84">=</text>
+                  <text x="224" y="84">3</text>
+                  <text x="348" y="84">Characteristic</text>
+                  <text x="436" y="84">Length</text>
+                  <text x="472" y="84">=</text>
+                  <text x="488" y="84">8</text>
+                  <text x="216" y="116">BGP</text>
+                  <text x="276" y="116">Identifier</text>
+                  <text x="228" y="148">AS</text>
+                  <text x="268" y="148">Number</text>
+                </g>
+              </svg>
+            </artwork>
+            <artwork type="ascii-art"><![CDATA[
+    0                   1                   2                   3
+    0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
+   +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+   |    Characteristic Code = 3    |   Characteristic Length = 8   |
+   +-------------------------------+-------------------------------+
+   |                        BGP Identifier                         |
+   +---------------------------------------------------------------+
+   |                          AS Number                            |
+   +---------------------------------------------------------------+
+]]></artwork>
+          </artset>
+        </figure>
+        <dl>
+          <dt>BGP Identifier:</dt>
+          <dd>
+            <t>The BGP Identifier (<xref section="4.2" sectionFormat="of" target="RFC4271"/> and <xref target="RFC6286"/>) of the route's sender.</t>
+          </dd>
+          <dt>AS Number:</dt>
+          <dd>
+            <t>The AS Number <xref target="RFC6793"/> of the route's sender. In cases where the sender might represent different AS Numbers to different peers (for example, <xref target="RFC5065"/> and <xref target="RFC7705"/>), the value used is the one that was in the sender's BGP OPEN to the peer concerned.</t>
+          </dd>
+        </dl>
+      </section>
+      <section anchor="sending-the-bgpid">
+        <name>Sending the BGPID</name>
+        <t>Under the circumstances described in <xref target="llnh"/>, when a route includes only a link-local address and no global address, the BGPID is included, per the requirement in <xref target="llnh"/>.</t>
+        <section anchor="aggregation">
+          <name>Aggregation</name>
+          <t>Since the BGPID, by definition, is regenerated whenever the next hop is changed and provides context to disambiguate the next hop carried in the NHC header, there is no case in which it might need to be aggregated.</t>
+        </section>
+      </section>
+      <section anchor="rcv_bgpid">
+        <name>Receiving the BGPID</name>
+        <t>Under the circumstances described in <xref target="llnh"/>, when a route includes only a link-local address and no global address, a next hop received from a given peer <bcp14>MUST NOT</bcp14> be considered a "semantic match" (as discussed in <xref target="receiving"/>) for the NHC unless the BGP Identifier and AS of that peer match the BGP Identifier and AS Number carried in the BGPID.</t>
+        <t>Since the only case in which the BGPID might be needed to disambiguate the next hop carried in the NHC involves the immediate peer (see <xref target="falsepos"/> for more detail), the BGP Identifier and AS of the peer are readily derived; they are the values that were received in that peer's OPEN message.</t>
+        <section anchor="not-receiving-the-bgpid">
+          <name>Not Receiving the BGPID</name>
+          <t>Under the circumstances described in <xref target="llnh"/>, when a route includes only a link-local address and no global address, if a BGPID is not present in the NHC, the next hop match described in <xref target="receiving"/> <bcp14>MUST</bcp14> be considered to have failed.</t>
+        </section>
+      </section>
+      <section anchor="bgpid-error-handling">
+        <name>BGPID Error Handling</name>
+        <t>The BGPID is considered malformed and <bcp14>MUST</bcp14> be disregarded if its length is other than eight or if the BGP Identifier field contains the value zero.</t>
+        <t>If more than one instance of the BGPID is included in an NHC, instances beyond the first <bcp14>MUST</bcp14> be disregarded and <bcp14>MUST NOT</bcp14> be propagated further.</t>
+      </section>
+    </section>
+    <section anchor="iana">
+      <name>IANA Considerations</name>
+      <t>IANA has assigned the following attribute code type in the "BGP Path Attributes" registry of the "Border Gateway Protocol (BGP) Parameters" registry group.</t>
+      <table>
+        <thead>
+          <tr>
+            <th align="left">Value</th>
+            <th align="left">Code</th>
+            <th align="left">Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td align="left">39</td>
+            <td align="left">Next Hop-Dependent Characteristic (NHC)</td>
+            <td align="left">RFC 10093</td>
+          </tr>
+        </tbody>
+      </table>
+      <t>IANA has also created a new registry called "Next Hop-Dependent Characteristic Codes" within the "Border Gateway Protocol (BGP) Parameters" registry group. The registry's allocation policy is First Come First Served, except that values 0 and 65535 are Reserved, the range 65400-65499 is Reserved for Private Use, and the range 65500-65534 is Reserved for Experimental Use. This is also indicated in <xref target="preregistry"/>. It is seeded with the following values:</t>
+      <table anchor="preregistry">
+        <thead>
+          <tr>
+            <th align="left">Value</th>
+            <th align="left">Description</th>
+            <th align="left">Reference</th>
+            <th align="left">Change Controller</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td align="left">0</td>
+            <td align="left">Reserved</td>
+            <td align="left">RFC 10093</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">1</td>
+            <td align="left">ELCv3</td>
+            <td align="left">draft-ietf-idr-elc-00</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">2</td>
+            <td align="left">NNHN</td>
+            <td align="left">draft-ietf-idr-next-next-hop-nodes-00</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">3</td>
+            <td align="left">BGPID</td>
+            <td align="left">RFC 10093</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">4</td>
+            <td align="left">IFIT</td>
+            <td align="left">draft-ietf-idr-bgp-ifit-capabilities-05</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">5</td>
+            <td align="left">AMetric</td>
+            <td align="left">draft-ietf-idr-bgp-generic-metric-01</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">65400 - 65499</td>
+            <td align="left">Reserved for Private Use</td>
+            <td align="left">RFC 10093</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">65500 - 65534</td>
+            <td align="left">Reserved for Experimental Use</td>
+            <td align="left">RFC 10093</td>
+            <td align="left">IETF</td>
+          </tr>
+          <tr>
+            <td align="left">65535</td>
+            <td align="left">Reserved</td>
+            <td align="left">RFC 10093</td>
+            <td align="left">IETF</td>
+          </tr>
+        </tbody>
+      </table>
+      <t>The current versions of the above-referenced documents can be found at <xref target="I-D.ietf-idr-elc"/>, <xref target="I-D.ietf-idr-next-next-hop-nodes"/>, <xref target="I-D.ietf-idr-bgp-ifit-capabilities"/>, and <xref target="I-D.ietf-idr-bgp-generic-metric"/>, respectively.</t>
+    </section>
+    <section anchor="Security">
+      <name>Security Considerations</name>
+      <t>The header portion of the NHC contains the next hop that was included by the attribute's originator when sending it or that an intermediate router included when updating the attribute (in the latter case, the "contract" with the intermediate router is that it performed the checks in <xref target="receiving"/> before propagating the attribute). This will typically be an IP address of the router in question. This may be an infrastructure address the network operator does not intend to announce beyond the border of its AS, and it may even be considered confidential information.</t>
+      <t>A motivating application for this attribute is to convey information between ASes that are under the control of the same administrator. In such a case, it would not need to be sent to other ASes. A network operator may prefer to configure routers peering with ASes outside their administrative control so that they neither send nor accept the NHC or its contained characteristics, unless there is an identified need to do so.</t>
+      <t>The foregoing notwithstanding, control of NHC propagation can't be guaranteed in all cases -- if a border router doesn't support this specification, the attribute, like all BGP optional transitive attributes, will propagate to neighboring ASes. (This can be seen as a specific case of the general "attribute escape" phenomenon discussed in <xref target="I-D.ietf-idr-bgp-attribute-escape"/>.) Similarly, if a border router receiving the attribute from an external AS doesn't support this specification, it will store and propagate the attribute, the requirements of <xref target="receiving"/> notwithstanding. So, sometimes this information could leak beyond its intended scope. (Note that it will only propagate as far as the first router that does support this specification; at which point, it will typically be discarded due to a nonmatching next hop, per <xref target="receiving"/>.)</t>
+      <t>If the attribute leaks beyond its intended scope, characteristics within it would potentially be exposed.  Specifications for individual characteristics should consider the consequences of such unintended exposure and should identify any necessary constraints on propagation.</t>
+      <t><xref target="RFC8799"/> discusses Limited Domains and Internet Protocols. The functionality defined in this document might be useful in realizing the control plane of some kinds of limited domains.</t>
+    </section>
+  </middle>
+  <back>
+    <displayreference target="I-D.ietf-idr-bgp-attribute-escape" to="BGP-ATTRIBUTE"/>
+    <displayreference target="I-D.ietf-idr-next-hop-capability" to="NEXT-HOP"/>
+    <displayreference target="I-D.scudder-bgp-entropy-label" to="BGP-ENTROPY"/>
+    <displayreference target="I-D.ietf-idr-elc" to="BGP-ENTROPY-LABEL"/>
+    <displayreference target="I-D.ietf-idr-next-next-hop-nodes" to="NEXT-NEXT-HOP"/>
+    <displayreference target="I-D.ietf-idr-bgp-ifit-capabilities" to="IFIT-BGP"/>
+    <displayreference target="I-D.ietf-idr-bgp-generic-metric" to="NHC-ATTRIBUTE"/>
+    <references anchor="sec-combined-references">
+      <name>References</name>
+      <references anchor="sec-normative-references">
+        <name>Normative References</name>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.2119.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.2545.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4271.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4760.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6286.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6793.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7606.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8174.xml"/>
+      </references>
+      <references anchor="sec-informative-references">
+        <name>Informative References</name>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-bgp-attribute-escape.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-next-hop-capability.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.scudder-bgp-entropy-label.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4786.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.5065.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.5492.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7705.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8799.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8955.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9012.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-elc.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-next-next-hop-nodes.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-bgp-ifit-capabilities.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml3/reference.I-D.ietf-idr-bgp-generic-metric.xml"/>
+      </references>
+    </references>
+
+<section anchor="falsepos">
+      <name>A Case Where a Link-Local Next Hop Could Lead to a False Positive</name>
+      <t>Consider a simple BGP peering topology, with four routers, in three ASes:</t>
+      <figure>
+        <name>A Trivial Peering Topology</name>
+        <artset>
+          <artwork type="svg"><svg xmlns="http://www.w3.org/2000/svg" version="1.1" height="144" width="248" viewBox="0 0 248 144" class="diagram" text-anchor="middle" font-family="monospace" font-size="13px" stroke-linecap="round">
+              <path d="M 8,32 L 8,96" fill="none" stroke="black"/>
+              <path d="M 48,32 L 48,56" fill="none" stroke="black"/>
+              <path d="M 48,72 L 48,96" fill="none" stroke="black"/>
+              <path d="M 64,32 L 64,56" fill="none" stroke="black"/>
+              <path d="M 64,72 L 64,96" fill="none" stroke="black"/>
+              <path d="M 168,32 L 168,56" fill="none" stroke="black"/>
+              <path d="M 168,72 L 168,96" fill="none" stroke="black"/>
+              <path d="M 184,32 L 184,56" fill="none" stroke="black"/>
+              <path d="M 184,72 L 184,96" fill="none" stroke="black"/>
+              <path d="M 224,32 L 224,96" fill="none" stroke="black"/>
+              <path d="M 8,32 L 48,32" fill="none" stroke="black"/>
+              <path d="M 64,32 L 168,32" fill="none" stroke="black"/>
+              <path d="M 184,32 L 224,32" fill="none" stroke="black"/>
+              <path d="M 40,64 L 72,64" fill="none" stroke="black"/>
+              <path d="M 104,64 L 128,64" fill="none" stroke="black"/>
+              <path d="M 160,64 L 192,64" fill="none" stroke="black"/>
+              <path d="M 8,96 L 48,96" fill="none" stroke="black"/>
+              <path d="M 64,96 L 168,96" fill="none" stroke="black"/>
+              <path d="M 184,96 L 224,96" fill="none" stroke="black"/>
+              <polygon class="arrowhead" points="200,64 188,58.4 188,69.6" fill="black" transform="rotate(0,192,64)"/>
+              <polygon class="arrowhead" points="168,64 156,58.4 156,69.6" fill="black" transform="rotate(180,160,64)"/>
+              <polygon class="arrowhead" points="136,64 124,58.4 124,69.6" fill="black" transform="rotate(0,128,64)"/>
+              <polygon class="arrowhead" points="112,64 100,58.4 100,69.6" fill="black" transform="rotate(180,104,64)"/>
+              <polygon class="arrowhead" points="80,64 68,58.4 68,69.6" fill="black" transform="rotate(0,72,64)"/>
+              <polygon class="arrowhead" points="48,64 36,58.4 36,69.6" fill="black" transform="rotate(180,40,64)"/>
+              <g class="text">
+                <text x="24" y="68">A</text>
+                <text x="88" y="68">B</text>
+                <text x="144" y="68">C</text>
+                <text x="208" y="68">D</text>
+                <text x="20" y="116">AS</text>
+                <text x="40" y="116">X</text>
+                <text x="108" y="116">AS</text>
+                <text x="128" y="116">Y</text>
+                <text x="196" y="116">AS</text>
+                <text x="216" y="116">Z</text>
+              </g>
+            </svg>
+          </artwork>
+          <artwork type="ascii-art"><![CDATA[
+ +----+ +------------+ +----+
+ |    | |            | |    |
+ | A <---> B <--> C <---> D |
+ |    | |            | |    |
+ +----+ +------------+ +----+
+  AS X       AS Y       AS Z   
+]]></artwork>
+        </artset>
+      </figure>
+      <t>Suppose A and D support NHC and B and C do not support NHC. In this case, when A originates a route with an attached NHC, if B propagates it to C and C updates the next hop when propagating it to D, D will follow the procedures of <xref target="receiving"/> and will discard the NHC without further processing.</t>
+      <t>However, now suppose that only link-local addresses are used on the peerings between A and B and between C and D. Further, suppose that A uses link-local address L as its local address on its peering with B and C also uses the same address, L, as its local address on its peering with D. In the situation described in the previous paragraph, D would have no way of detecting that C had violated the correctness assumptions of this specification due to the collision between its address and A's.</t>
+      <t>It can be seen that, since the scope of a link-local address is, of course, only the local link, the problem to be solved is restricted to knowing whether an immediate peer whose link-local address appears in the NHC is truly the originator of that NHC or if it might be an NHC-incapable speaker that has propagated an NHC that originated elsewhere, with a colliding address.</t>
+      <t>It can further be seen that if the procedures of <xref target="bgpid"/> are followed, this issue is resolved since A will attach a BGPID TLV containing its own BGP Identifier and its AS Number, X. Even if C's BGP Identifier is the same as A's, its AS Number is different, and thus D will discard the NHC without further processing.</t>
+    </section>
+    <section numbered="false" anchor="Acknowledgements">
+      <name>Acknowledgements</name>
+      <t>This specification derives from two earlier documents, <xref target="I-D.ietf-idr-next-hop-capability"/> and <xref target="I-D.scudder-bgp-entropy-label"/>.</t>
+      <t>The authors of the present specification thank <contact fullname="Donatas Abraitis"/>, <contact fullname="Mohamed Boucadair"/>, <contact fullname="Randy Bush"/>, <contact fullname="Mach Chen"/>, <contact fullname="Giuseppe Fioccola"/>, <contact fullname="Jeff Haas"/>, <contact fullname="Wes Hardaker"/>, <contact fullname="Susan Hares"/>, <contact fullname="Mahesh Jethanandani"/>, <contact fullname="Gyan Mishra"/>, <contact fullname="Ketan Talaulikar"/>, <contact fullname="Gunter Van de Velde"/>, and <contact fullname="Éric Vyncke"/> for their review and comments. Thanks are also due to <contact fullname="Jie Dong"/>, <contact fullname="Robert Raszuk"/>, and <contact fullname="Eric Rosen"/> for their review and comments on <xref target="I-D.ietf-idr-next-hop-capability"/> and to <contact fullname="Swadesh Agrawal"/>, <contact fullname="Alia Atlas"/>, <contact fullname="Martin Djernaes"/>, <contact fullname="John Drake"/>, <contact fullname="Adrian Farrel"/>, <contact fullname="Keyur Patel"/>, <contact fullname="Toby Rees"/>, and <contact fullname="Ravi Singh"/> for their review and comments on <xref target="I-D.scudder-bgp-entropy-label"/>.</t>
+    </section>
+    <section anchor="contributors" numbered="false" toc="include" removeInRFC="false">
+      <name>Contributors</name>
+      <contact initials="W." surname="Henderickx" fullname="Wim Henderickx">
+        <organization>Nokia</organization>
+        <address>
+          <email>wim.henderickx@nokia.com</email>
+        </address>
+      </contact>
+      <contact initials="J." surname="Uttaro" fullname="James Uttaro">
+        <organization>Independent Contributor</organization>
+        <address>
+          <email>juttaro@ieee.org</email>
+        </address>
+      </contact>
+    </section>
+  </back>
+</rfc>

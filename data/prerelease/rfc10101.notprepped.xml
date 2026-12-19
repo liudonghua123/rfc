@@ -1,0 +1,1641 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!DOCTYPE rfc [
+  <!ENTITY nbsp    "&#160;">
+  <!ENTITY zwsp   "&#8203;">
+  <!ENTITY nbhy   "&#8209;">
+  <!ENTITY wj     "&#8288;">
+]>
+
+<rfc xmlns:xi="http://www.w3.org/2001/XInclude" category="exp" docName="draft-ietf-idr-vpn-prefix-orf-45" number="10101" ipr="trust200902" obsoletes="" updates="" submissionType="IETF" consensus="true" xml:lang="en" tocInclude="true" tocDepth="3" symRefs="true" sortRefs="true" version="3">
+
+  <front>
+
+
+    <title abbrev="VPN Prefix ORF for BGP-4">Virtual Private Network (VPN) Prefix Outbound Route Filter (ORF) for BGP-4</title>
+    <seriesInfo name="RFC" value="10101"/>
+    <author fullname="Wei Wang" initials="W." surname="Wang">
+      <organization>China Telecom</organization>
+      <address>
+        <postal>
+          <street>Beiqijia Town, Changping District</street>
+          <city>Beijing</city>
+          <code>102209</code>
+          <country>China</country>
+        </postal>
+        <email>wangw36@chinatelecom.cn</email>
+      </address>
+    </author>
+    <author fullname="Aijun Wang" initials="A." surname="Wang">
+      <organization>China Telecom</organization>
+      <address>
+        <postal>
+          <street>Beiqijia Town, Changping District</street>
+          <city>Beijing</city>
+          <code>102209</code>
+          <country>China</country>
+        </postal>
+        <email>wangaj3@chinatelecom.cn</email>
+      </address>
+    </author>
+    <author fullname="Haibo Wang" initials="H." surname="Wang">
+      <organization>Huawei Technologies</organization>
+      <address>
+        <postal>
+          <street>Huawei Building, No.156 Beiqing Rd.</street>
+          <city>Beijing</city>
+          <code>100095</code>
+          <country>China</country>
+        </postal>
+        <email>rainsword.wang@huawei.com</email>
+      </address>
+    </author>
+    <author fullname="Gyan S. Mishra" initials="G." surname="Mishra">
+      <organization>Verizon Inc.</organization>
+      <address>
+        <postal>
+          <street>13101 Columbia Pike</street>
+          <city>Silver Spring</city>
+          <region>MD</region>
+          <code>20904</code>
+          <country>United States of America</country>
+        </postal>
+        <email>hayabusagsm@gmail.com</email>
+      </address>
+    </author>
+    <author fullname="Jie Dong" initials="J." surname="Dong">
+      <organization>Huawei Technologies</organization>
+      <address>
+        <postal>
+          <street>Huawei Building, No.156 Beiqing Rd.</street>
+          <city>Beijing</city>
+          <code>100095</code>
+          <country>China</country>
+        </postal>
+        <email>jie.dong@huawei.com</email>
+      </address>
+    </author>
+    <date month="December" year="2026"/>
+    <area>RTG</area>
+    <workgroup>idr</workgroup>
+
+
+    <keyword>VPN Prefix ORF</keyword>
+    <keyword>VPN Prefix Quota</keyword>
+    <keyword>Intra-Domain</keyword>
+    <keyword>Sender</keyword>
+    <keyword>Receiver</keyword>
+    <keyword>VPN Prefix ORF Encoding</keyword>
+
+    <abstract>
+      <t>This document defines an experimental specification for a new type of
+      Outbound Route Filter (ORF), known as the Virtual Private Network (VPN)
+      Prefix ORF. The VPN Prefix ORF mechanism is applicable when VPN routes
+      from different VPN Routing and Forwarding (VRF) instances are
+      exchanged through a single shared Border Gateway Protocol (BGP) session.
+      The purpose of the VPN Prefix ORF mechanism is to control the overload
+      of VPN routes based on Route Distinguisher (RD), Route Target (RT), and
+      other necessary routing information. This mechanism is applicable to
+      intra-domain scenarios.</t>
+    </abstract>
+  </front>
+  <middle>
+    <section numbered="true" toc="default">
+      <name>Introduction</name>
+      <t>The BGP Maximum Prefix feature <xref target="RFC4486" format="default"/> is often used
+      at the network boundary to control the number of prefixes injected into
+      the network. However, in scenarios where VPN routes from multiple VPN
+      Routing and Forwarding (VRF) instances are advertised over a shared BGP
+      session, there is a lack of appropriate
+      methods to control route flooding within one VRF. This flooding can
+      overwhelm the processing of VPN routes in other VRFs, consequently
+      degrading their performance (e.g., causing route drops, processing
+      delays, and abnormal customer services). Therefore, it is desirable to
+      control excessive VPN route advertisements individually for each VRF
+      within such a shared BGP session.</t>
+
+      
+      <t>Several existing mechanisms can partially alleviate this problem:</t>
+      <ul spacing="normal">
+        <li>
+          <t>Route Target Constraint (RTC), as defined in <xref target="RFC4684" format="default"/></t>
+        </li>
+        <li>
+          <t>Address Prefix ORF, as defined in <xref target="RFC5292" format="default"/></t>
+        </li>
+        <li>
+          <t>Covering Prefixes ORF (CP-ORF), as defined in <xref target="RFC7543" format="default"/></t>
+        </li>
+        <li>
+          <t>The BGP Maximum Prefix feature applied on Provider Edge (PE) to
+          Customer Edge (CE) peerings, as mentioned in <xref target="RFC9182" section="7.6.3.2" sectionFormat="of"/></t>
+        </li>
+        <li>
+          <t>A Maximum Prefix limit configured for each VRF on edge nodes</t>
+        </li>
+      </ul>
+      <t>However, each existing solution has its own limitation as described
+      in <xref target="sec-existing"/>.</t>
+
+
+      <t>This document defines an experimental specification for a new type of
+      ORF, called the VPN Prefix ORF; refer to
+      <xref target="sec-op-exp"/> for more details on the experimental aspects. When the number
+      of VPN routes in a VRF exceeds the prefix limit, the router identifies
+      the VPN prefix (Route Distinguisher (RD), Route Target (RT), source PE,
+      etc.) of the overload VPN routes (VPN routes that exceed the maximum
+      number of storable VPN routes of the corresponding VRF on the receiver
+      and thus cannot be imported) and sends a VPN Prefix ORF message to the
+      BGP peer that announced these overload VPN routes. Upon receiving a VPN
+      Prefix ORF entry, the BGP speaker filters and withdraws any overload VPN
+      routes that were previously announced to its peer.</t>
+      <t>The purpose of this mechanism is to control the overload VPN routes and
+      avoid route churn effects and resource exhaustion when a VRF overloads.
+      The VPN Prefix ORF mechanism is applicable when VPN routes from
+      different VRFs are exchanged via a shared BGP session.</t>
+      <section numbered="true" toc="default">
+        <name>Requirements Language</name>
+        <t>The key words "<bcp14>MUST</bcp14>", "<bcp14>MUST NOT</bcp14>", "<bcp14>REQUIRED</bcp14>", "<bcp14>SHALL</bcp14>", "<bcp14>SHALL
+        NOT</bcp14>", "<bcp14>SHOULD</bcp14>", "<bcp14>SHOULD NOT</bcp14>", "<bcp14>RECOMMENDED</bcp14>", "<bcp14>NOT RECOMMENDED</bcp14>",
+        "<bcp14>MAY</bcp14>", and "<bcp14>OPTIONAL</bcp14>" in this document are to be interpreted as
+        described in BCP&nbsp;14 <xref target="RFC2119" format="default"/> <xref target="RFC8174" format="default"/>
+        when, and only when, they appear in all capitals, as shown here.</t>
+      </section>
+    </section>
+    <section numbered="true" toc="default">
+      <name>Terminology</name>
+
+
+      <t>The following terms are used in this document:</t>
+      <dl spacing="normal" newline="false">
+        <dt>AFI:</dt>
+        <dd>Address Family Identifier, defined in <xref target="RFC4760" format="default"/></dd>
+        <dt>ASBR:</dt>
+        <dd>Autonomous System Border Router, defined in <xref target="RFC4364" format="default"/></dd>
+        <dt>BGP:</dt>
+        <dd>Border Gateway Protocol, defined in <xref target="RFC4271" format="default"/></dd>
+        <dt>EVPN:</dt>
+        <dd>BGP MPLS-Based Ethernet VPN, defined in <xref target="RFC7432" format="default"/></dd>
+        <dt>MPLS:</dt>
+        <dd>Multiprotocol Label Switching, defined in <xref target="RFC3031" format="default"/></dd>
+        <dt>ORF:</dt>
+        <dd>Outbound Route Filter, defined in <xref target="RFC5291" format="default"/></dd>
+        <dt>Quota:</dt>
+        <dd>A threshold to limit the number of VPN routes under
+          specific granularities (such as &lt;PE&gt;), defined in <xref target="sec-quota"/></dd>
+        <dt>RD:</dt>
+        <dd>Route Distinguisher, defined in <xref target="RFC4364" format="default"/></dd>
+        <dt>RIB:</dt>
+        <dd>Routing Information Base, defined in <xref target="RFC4271" format="default"/></dd>
+        <dt>RR:</dt>
+        <dd>Route Reflector, provides a simple solution to the problem of
+          Internal BGP (iBGP) full mesh connection in
+          large-scale iBGP implementation <xref target="RFC4456" format="default"/></dd>
+        <dt>RT:</dt>
+        <dd>Route Target, defined in <xref target="RFC4364" format="default"/></dd>
+        <dt>SAFI:</dt>
+        <dd>Subsequent Address Family Identifier, defined in <xref target="RFC4760" format="default"/></dd>
+        <dt>VPN:</dt>
+        <dd>Virtual Private Network, defined in <xref target="RFC4364" format="default"/></dd>
+        <dt>VRF:</dt>
+        <dd>VPN Routing and Forwarding, defined in <xref target="RFC4364" format="default"/></dd>
+      </dl>
+    </section>
+    <section anchor="sec-existing" numbered="true" toc="default">
+      <name>Existing Solutions</name>
+      <section numbered="true" toc="default">
+        <name>Route Target Constraint (RTC)</name>
+        <t>RTC <xref target="RFC4684" format="default"/> can only filter the VPN routes from
+        any uninterested VRFs; if the route overload comes from an interested
+        VRF, the RTC mechanism cannot filter them.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Address Prefix ORF</name>
+        <t>Using an Address Prefix ORF <xref target="RFC5292" format="default"/> to filter VPN
+        routes requires a pre-configuration, but it is impossible to know in
+        advance which prefix may exceed the predefined threshold.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>CP-ORF Mechanism</name>
+        <t><xref target="RFC7543" format="default"/> defines the CP-ORF. A BGP speaker sends a CP-ORF to a peer in order to pull
+        routes that cover a specified host address. A prefix covers a host
+        address if it can be used to forward traffic towards that host
+        address.</t>
+        <t>CP-ORF is applicable in Virtual Hub-and-Spoke <xref target="RFC7024" format="default"/> VPN
+        and also EVPN <xref target="RFC7432" format="default"/> networks.
+        However, its primary function is to retrieve
+        interested VPN prefixes, and it cannot be used to filter overload of
+        VPN prefixes dynamically.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Maximum Prefix on PE-CE Peers</name>
+        <t>The BGP Maximum Prefix feature controls the number of prefixes
+        received from a neighbor. Configuring it on every PE-CE link can
+        prevent VPN route overload. However, relying solely on sender-side
+        protection is insufficient. If the sender has not configured Maximum
+        Prefix, the VPN Prefix ORF mechanism can still prevent VPN route
+        overload.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Per-VRF Maximum Prefix on Edge Nodes</name>
+        <t>When a VRF overloads, some implementations may stop importing
+        routes. Any additional VPN routes are held in the RIB. However, PEs still need to parse the incoming BGP
+        messages, which consumes CPU cycles and further burdens the overloaded
+        PE.</t>
+        <t>The VPN Prefix ORF mechanism intends to improve upon this by
+        enabling the overloaded PE to signal the VPN routes matching the
+        overload criteria back to the sender. The sender can then suppress
+        these routes at the source, reducing wasted processing and preserving
+        resources for non-overloaded VRFs.</t>
+        <t>If the sender does not support or does not honor the VPN Prefix ORF
+        signal, the overloaded PE still needs to parse the incoming BGP
+        messages, and the behavior falls back to existing local protection
+        mechanisms, such as local VRF prefix-limit handling. This limitation
+        is part of the experimental assessment described in <xref target="sec-assessment"/>.</t>
+      </section>
+    </section>
+    <section anchor="Encodings" numbered="true" toc="default">
+      <name>VPN Prefix ORF Encoding</name>
+      <t>This section describes the encoding of VPN Prefix ORF entries. The
+      VPN Prefix ORF entries are carried in the BGP ROUTE-REFRESH message as
+      defined in <xref target="RFC5291" format="default"/>. A BGP ROUTE-REFRESH message can
+      carry one or more ORF entries. The VPN Prefix ORF entries consist
+      exclusively of Match fields with the value DENY. VPN Prefix ORF entries
+      are evaluated in sequential order based on the Sequence field, defined
+      below. When no VPN Prefix ORF entries in a non-empty VPN Prefix ORF
+      match the route that is passed through the ORF, the Match criterion for
+      the route is considered PERMIT. The format of a ROUTE-REFRESH message
+      carrying VPN Prefix ORF entries is as follows:</t>
+
+
+      <dl spacing="normal" newline="false">
+        <dt>AFI (2 octets):</dt>
+        <dd>The AFI <bcp14>MUST</bcp14> be set to IPv4, IPv6, or Layer 2 VPN
+          (L2VPN).</dd>
+        <dt>SAFI (1 octet):</dt>
+        <dd>
+          <t>If the AFI is set to IPv4 or IPv6, the SAFI can
+          be set to MCAST-VPN or MPLS-labeled VPN address. If the AFI is set to
+          L2VPN, the SAFI can be set to BGP EVPN, Virtual Private LAN Service
+          (VPLS), or MCAST-VPLS. The
+          combination relationships between SAFI and AFI are presented in
+          <xref target="tbl-safi-afi"/>.</t>
+          <table anchor="tbl-safi-afi" align="center">
+            <name>Allowed SAFI and AFI Combinations</name>
+            <thead>
+              <tr>
+                <th align="left">AFI</th>
+                <th align="left">SAFI</th>
+                <th align="left">Document</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td align="left" rowspan="2">IPv4 (1) / IPv6 (2)</td>
+                <td align="left">MCAST-VPN (5)</td>
+                <td align="left"><xref target="RFC6514"/></td>
+              </tr>
+              <tr>
+                <td align="left">MPLS-labeled VPN address (128)</td>
+                <td align="left"><xref target="RFC4364"/> <xref target="RFC8277"/> <xref target="RFC9252"/></td>
+              </tr>
+              <tr>
+                <td align="left" rowspan="3">L2VPN (25)</td>
+                <td align="left">BGP EVPNs (70)</td>
+                <td align="left"><xref target="RFC7432"/></td>
+              </tr>
+              <tr>
+                <td align="left">VPLS (65)</td>
+                <td align="left"><xref target="RFC4761"/> <xref target="RFC6074"/></td>
+              </tr>
+              <tr>
+                <td align="left">MCAST-VPLS (8)</td>
+                <td align="left"><xref target="RFC7117"/></td>
+              </tr>
+            </tbody>
+          </table>
+        </dd>
+        <dt>When-to-refresh (1 octet):</dt>
+        <dd>The value <bcp14>MUST</bcp14> be IMMEDIATE or DEFER.</dd>
+        <dt>ORF Type (1 octet):</dt>
+        <dd>The type of VPN Prefix ORF is 66.</dd>
+        <dt>Length of ORF entries (2 octets):</dt>
+        <dd>Specifies the length of the ORF entries.</dd>
+      </dl>
+      <t>A VPN Prefix ORF entry contains a common part and type-specific
+      part. The encoding of the common part is shown in <xref target="fig-common"/>.</t>
+      <figure anchor="fig-common">
+        <name>VPN Prefix ORF Type-Common Part Encoding</name>
+        <artwork name="" type="" alt=""><![CDATA[
+ +-----------------------------------------+
+ |                                         |
+ |            Action (2 bits)              |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |             Match (1 bit)               |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |      Overload VPN routes process        |
+ |             method (1 bit)              |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |            Reserved (4 bits)            |
+ |                                         |
+ +-----------------------------------------+
+]]></artwork>
+      </figure>
+
+
+      <dl spacing="normal" newline="false">
+        <dt>Action (2 bits):</dt>
+        <dd>The value is ADD (0), REMOVE (1), or REMOVE-ALL (2) as
+          described in <xref target="RFC5291" format="default"/>. If the received ORF entry
+          contains an unrecognized value (3), such an ORF entry <bcp14>MUST</bcp14> be
+          removed.</dd>
+        <dt>Match (1 bit):</dt>
+        <dd>The value is PERMIT (0) or DENY (1) as described in
+          <xref target="RFC5291" format="default"/>. For the purpose of this document, only the
+          DENY value is permitted. This bit <bcp14>MUST</bcp14> be set to DENY (1). If Match =
+          0, the entry <bcp14>MUST</bcp14> be discarded and a warning <bcp14>MUST</bcp14> be sent to the
+          operator.</dd>
+        <dt>Overload VPN routes process method ("O-bit", 1 bit):</dt>
+        <dd>If the value is set
+          to 0, it means the receiver of such message <bcp14>MUST</bcp14> withdraw all
+          previously advertised overload VPN routes that match the ORF's
+          type-specific part. If the value is set to 1, it means the sender of
+          the VPN Prefix ORF message will refuse to accept VPN routes matching
+          the overload criteria and that the receiver of the VPN Prefix ORF
+          message <bcp14>MUST NOT</bcp14> announce VPN routes matching the overload criteria.
+          The default value is 0. Note well, this bit is specific to the ORF
+          Type introduced by this document.</dd>
+        <dt>Reserved (4 bits):</dt>
+        <dd>These bits are set to zero and ignored by the
+          receiver.</dd>
+      </dl>
+
+
+      <t>The VPN Prefix ORF also contains a type-specific part. The encoding
+      of the type-specific part is shown in <xref target="fig-specific"/>.</t>
+      <figure anchor="fig-specific">
+        <name>VPN Prefix ORF Type-Specific Part Encoding</name>
+        <artwork name="" type="" alt=""><![CDATA[
+ +-----------------------------------------+
+ |                                         |
+ |             Sequence (4 octets)         |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |             Length (2 octets)           |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |      Route Distinguisher (8 octets)     |
+ |                                         |
+ +-----------------------------------------+
+ |                                         |
+ |        Optional TLVs (variable)         |
+ |                                         |
+ +-----------------------------------------+
+]]></artwork>
+      </figure>
+      <dl spacing="normal" newline="false">
+        <dt>Sequence:</dt>
+        <dd>Identifies the order in which the VPN Prefix ORF is
+          generated and evaluated. It uniquely identifies a VPN Prefix ORF
+          entry, along with the AFI/SAFI, ORF-Type, and RD.
+          The Sequence <bcp14>SHOULD</bcp14> be noncontiguous to facilitate the insertion of
+          new rules at a later stage, which means the receiver should not
+          assume the sequence numbers are contiguous; a gap in sequence
+          numbers (e.g., receiving sequence N, then N+k, k &gt; 1) is valid.</dd>
+        <dt>Length:</dt>
+        <dd>Specifies the length of this VPN Prefix ORF entry.</dd>
+        <dt>Route Distinguisher:</dt>
+        <dd>Distinguishes different user routes. The VPN
+          Prefix ORF filters the VPN routes it intends to send based on RD. If the RD is set to 0, it indicates all VPN
+          prefixes.</dd>
+        <dt>Optional Type-Length-Values (TLVs):</dt>
+        <dd>
+          <t>Carries potential additional
+          information to provide extensibility for the VPN Prefix ORF
+          mechanism. Its format is shown in <xref target="fig-tlv"/>. If one or more TLV(s)
+          is unrecognized, the entire VPN Prefix ORF entry <bcp14>MUST</bcp14> be
+          discarded.</t>
+          <figure anchor="fig-tlv">
+            <name>The Format of Optional TLV(s)</name>
+            <artwork name="" type="" alt=""><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|      Type     |      Length   |       value (variable)        :
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+]]></artwork>
+          </figure>
+        </dd>
+      </dl>
+      <t>Note that if the Action field of an ORF entry specifies
+      REMOVE-ALL, the ORF entry does not include the type-specific part.</t>
+      <t>When the BGP ROUTE-REFRESH message carries VPN Prefix ORF entries, it
+      <bcp14>MUST</bcp14> be set as follows:</t>
+
+
+      <ul spacing="normal">
+        <li>
+          <t>The ORF-Type <bcp14>MUST</bcp14> be set to 66 (VPN Prefix ORF).</t>
+        </li>
+        <li>
+          <t>The purpose of VPN Prefix ORF is to block unwanted VPN prefixes;
+          therefore, the Match field of a valid entry <bcp14>MUST</bcp14> be set to DENY. VPN
+          routes that do not match any corresponding VPN Prefix ORF entries
+          <bcp14>MUST</bcp14> be imported into the corresponding VRF.</t>
+        </li>
+      </ul>
+      <t>According to <xref target="RFC5291" format="default"/>, if any field in a VPN Prefix
+      ORF entry in the message contains an unrecognized value, the entire
+      specified ORF previously received is removed.</t>
+      <t>A BGP speaker that is willing to receive ORF entries from its peer,
+      or a BGP speaker that would like to send ORF entries to its peer,
+      advertises this capability by using the Outbound Route Filtering
+      Capability defined in <xref target="RFC5291" format="default"/>.</t>
+
+
+      <section numbered="true" toc="default">
+        <name>Source PE TLV (Including Three Types)</name>
+        <t>The Source PE TLV is defined to identify the originator of the VPN
+        routes. The sender of the VPN Prefix ORF <bcp14>MUST</bcp14> check for the existence
+        of the Source PE Extended Community (SPE EC; see <xref target="sec-spe-ec"/>) on the VPN
+        route being matched. If the SPE EC exists, the sender <bcp14>MUST</bcp14> include its
+        value in the Source PE TLV. Otherwise, the value of Source PE TLV <bcp14>MUST</bcp14>
+        be set to the Next Hop IP Address, which is derived from the Network
+        Address of Next Hop field of the MP_REACH_NLRI attribute, excluding
+        the 8-octet zero-valued RD.</t>
+        <t>The Source PE TLV <bcp14>MUST</bcp14> appear, at most, once within an individual ORF
+        entry. If an ORF entry contains multiple Source PE TLVs, the entire
+        ORF entry <bcp14>MUST</bcp14> be ignored.</t>
+        <t>The Source PE TLV supports the following types:</t>
+        <dl spacing="normal" newline="false">
+          <dt>IPv4 Source PE TLV:</dt>
+          <dd>Type = 1, Length = 4 octets, value = Next Hop IP
+            Address in IPv4 format.</dd>
+          <dt>IPv6 Source PE TLV:</dt>
+          <dd>Type = 2, Length = 16 octets, value = Next Hop IP
+            Address in IPv6 format (global IPv6 address only).</dd>
+          <dt>Source PE Identifier TLV:</dt>
+          <dd>Type = 3, Length = 4 octets, value =
+            the value of ORIGINATOR_ID in the SPE EC.</dd>
+        </dl>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Route Target TLV</name>
+        <t>The Route Target TLV is defined to identify the RT of the
+        overloaded VPN routes. The Route Target TLV <bcp14>MUST</bcp14> exist in the VPN Prefix
+        ORF entry. The RT and RD can be used together to filter VPN routes if
+        the source VRF contains multiple RTs, and the VPN routes with
+        different RTs <bcp14>MAY</bcp14> be assigned to different VRFs on the receiver.</t>
+        <t>If this TLV contains only one RT but multiple RTs are configured on
+        the VPN route, the VPN Prefix ORF receiver <bcp14>MUST</bcp14> check whether the RT
+        included in this TLV exists among the configured RTs. If so, it <bcp14>MUST</bcp14>
+        filter out the VPN route.</t>
+        <t>The Route Target TLV is defined as:</t>
+        <ul empty="true" spacing="normal">
+          <li>
+            <t>Type = 4, Length = 8*n octets (where n is the number of RTs
+            associated with the overloaded VPN routes), value = the RT
+            value(s) of the overload VPN routes. If multiple RTs are included,
+            an exact match is required.</t>
+          </li>
+        </ul>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Route Type TLV</name>
+        <t>The Route Type TLV applies to all VPN routes containing a Route Type field,
+        to distinguish between different types of VPN routes and enable more
+        granular control.</t>
+        <t>The encoding of the Route Type TLV is as follows:</t>
+        <ul empty="true" spacing="normal">
+          <li>
+            <t>Type = 5, Length = 1 octet, value = the value of Route Type
+            field of the overload routes.</t>
+          </li>
+        </ul>
+      </section>
+    </section>
+    <section numbered="true" toc="default">
+      <name>The General Procedures of the VPN Prefix ORF Mechanism</name>
+
+
+      <section numbered="true" toc="default">
+        <name>Process of the VPN Prefix ORF Mechanism on the Sender</name>
+        <t>The operation of the VPN Prefix ORF mechanism on each sender is
+        independent. Each sender makes a local judgment to determine whether
+        it needs to send a VPN Prefix ORF message to its upstream peer.
+        Operators can configure the algorithms according to their specific
+        circumstances.</t>
+        <t>This section specifies procedures for a receiving BGP speaker to
+        process VPN route information received from a BGP speaker that sends
+        VPN routes. The VPN route information includes VPN routes and
+        associated RDs. The receiving BGP speaker
+        determines the newly received VPN routes and evaluates whether
+        installation of those routes would cause the configured VPN route
+        limit for the associated VRF to be exceeded.</t>
+        <t>If the configured VPN route limit for a VRF is exceeded, the
+        receiving BGP speaker <bcp14>SHOULD</bcp14> send a VPN Prefix ORF message to the BGP
+        speaker that sends VPN routes to request that transmission of the
+        identified VPN routes cease.</t>
+        <t>Before originating a VPN Prefix ORF message, the receiving BGP
+        speaker <bcp14>MUST</bcp14> compare the RTs associated with the
+        affected VPN routes against the import RTs configured on other VRFs of
+        the device. If any RT associated with a VPN route is also imported by
+        another VRF, it <bcp14>MUST NOT</bcp14> originate a VPN Prefix ORF message for that
+        route. The procedures described in this section apply to iBGP peers
+        within the same Autonomous System (AS). VPN route identification is
+        based on the RD. VPN Prefix ORF information is carried using ORF
+        entries within a ROUTE-REFRESH message.</t>
+        <t>The receiving BGP speaker includes the following information in the
+        VPN Prefix ORF message:</t>
+        <ul spacing="normal">
+          <li>
+            <t>ORF entries carried within a ROUTE-REFRESH message.</t>
+          </li>
+          <li>
+            <t>An Action field in each ORF entry indicating that the BGP
+            speaker requests installation of the specified outbound route
+            filter.</t>
+          </li>
+          <li>
+            <t>A Match field in each ORF entry indicating that VPN route
+            updates matching the specified ORF entry are to be denied.</t>
+          </li>
+          <li>
+            <t>An RD value identifying the affected VPN routes, encoded in the
+            type-specific portion of the ORF entry. If multiple VRFs on a PE
+            import VPN routes associated with the same RD, and only a subset
+            of those VRFs exceed their configured route limits, the PE <bcp14>MUST
+            NOT</bcp14> originate a VPN Prefix ORF entry for that RD.</t>
+          </li>
+        </ul>
+        <t>When the VPN Prefix ORF mechanism is triggered, the VPN Prefix ORF
+        sender <bcp14>MUST</bcp14> send alarm information to network operators.</t>
+
+
+        <t>The procedures for senders of VPN Prefix ORF entries are described
+        below:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. When VPN routes with a specific RD are installed in
+     multiple VRFs, for each VRF v {
+S02.     If (the total number of received prefixes + the number
+         of prefixes already in VRF v exceeds its configured
+         prefix limit) {
+S03.         RT_set = the set of Route Targets that were to be
+             imported into VRF v.
+S04.         overload_RD_source_pairs = all <RD, source PE>
+             tuples from the newly received routes that were
+             sent for incorporation into VRF v.
+
+             // Check if any RT in RT_set is also imported by
+                another VRF that has NOT exceeded its limit
+S05.         conflict_exists = FALSE;
+S06.         For each RT r in RT_set {
+S07.             For each other VRF u on the VPN Prefix ORF sender {
+S08.                 If (r is in the import RT list of VRF u) {
+S09.                     conflict_exists = TRUE;
+S09a.                    break;
+S10.                 }
+S11.             }
+S12.         }
+
+S13.         If (conflict_exists == TRUE) {
+S14.             // Cannot send ORF: would block routes needed
+                    by non-overloaded VRFs
+S15.             Send warning message to the operator.
+                 Break the outermost loops;
+S16.         }
+
+S17.         // Safe to send ORF entries
+S18.         For each <RD_x, PE_y> in overload_RD_source_pairs {
+S19.             Collect all RTs carried by routes with RD=RD_x
+                 from source PE_y that are imported into VRF v.
+
+S20.             Construct a VPN Prefix ORF entry with:
+S21.                 Action = ADD,
+S22.                 Match = DENY,
+S23.                 O-bit = 0,
+S24.                 Sequence = Generate unique Sequence number,
+S25.                 Route Distinguisher = RD_x,
+S26.                 Optional TLVs include:
+S27.                     Source PE TLV = PE_y,
+S28.                     Route Target TLV = RT_list.
+
+S29.             Send a BGP ROUTE-REFRESH message containing this
+                 ORF entry to the upstream BGP peer (e.g., RR).
+S30.             Send an alarm message to the operator indicating
+                 VRF v overload and ORF transmission.
+S31.         }
+S32.     } Else {
+S33.         // No overload in this VRF; no ORF triggered
+S34.         Continue normal route processing.
+S35.     }
+S36. }
+]]></sourcecode>
+        <section numbered="true" toc="default">
+          <name>Intra-domain Scenarios and Solutions</name>
+          <t>For intra-AS VPN deployment, there are two scenarios:</t>
+          <ul spacing="normal">
+            <li>
+              <t>unique RD (per VPN, per PE)</t>
+            </li>
+            <li>
+              <t>the same RD (per VPN, same on all PEs)</t>
+            </li>
+          </ul>
+
+
+          <t>Detailed descriptions about the above solutions are provided in
+          <xref target="app-scenarios"/>.</t>
+        </section>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Process of the VPN Prefix ORF Mechanism on the Receiver</name>
+        <t>The VPN Prefix ORF is primarily used to block unwanted BGP updates.
+        When the receiver receives a VPN Prefix ORF entry, it <bcp14>MUST</bcp14> first
+        check whether the Match field is DENY.</t>
+        <t>If the Match field is PERMIT, the entry <bcp14>MUST</bcp14> be discarded and a
+        warning <bcp14>MUST</bcp14> be sent to the operator.</t>
+        <t>The default entry for the VPN Prefix ORF type permits all routes;
+        that is, all routes that do not match the existing entries in
+        the VPN Prefix ORF table shall be advertised. The following procedures
+        will only be evaluated when the Match field is DENY.</t>
+        <t>The receiver of VPN Prefix ORF entries (which may be an RR, ASBR,
+        or PE) performs the following actions upon receiving a VPN Prefix ORF
+        entry from its BGP peer:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. The receiver checks the combination of <AFI/SAFI, ORF-Type,
+     Sequence, Route Distinguisher> in the received VPN Prefix
+     ORF entry.
+S02. If (Action == ADD) {
+S03.     If (entry exists) {
+             Replace existing entry.
+         }
+S04.     else {
+             Add new entry.
+         }
+     }
+S05. else if (Action == REMOVE) {
+S06.     If (entry exists) {
+             Remove entry.
+         }
+     }
+S07. else if (Action == REMOVE-ALL) {
+         Remove all matching VPN Prefix ORF entries.
+     }
+S08. else {
+         Handle as malformed or unsupported Action.
+     }
+]]></sourcecode>
+        <t>The filtering conditions for stored VPN Prefix ORF entries include
+        the RD and RT of the overloaded VPN Prefix Route.</t>
+        <t>If the SPE EC is not attached to the BGP UPDATE message for the VPN
+        prefixes, the receiver <bcp14>MUST</bcp14> use the Next Hop IP Address or the
+        ORIGINATOR_ID attribute as the originator of the VPN prefix to match against the VPN
+        Prefix ORF entry.</t>
+        <t>After installing the filter entries for outbound VPN prefixes, the
+        receiver performs the following actions before sending VPN
+        routes:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. The receiver checks if there are matching filtering conditions
+     in the VPN Prefix ORF table for the VPN routes.
+S02. If (no matching filtering conditions exist) {
+S03.     The receiver sends the VPN routes.
+S04. } else {
+S05.     If (the O-bit is set to 0) {
+S06.         The receiver withdraws all the VPN routes identified
+             by RD, RT, and any relevant information in the optional
+             TLVs within the entry, and stops sending the
+             corresponding VPN routes to the sender of the VPN
+             Prefix ORF entry.
+S07.     } else {
+S08.         The receiver stops sending the newly learned matched VPN
+             routes according to the value of RD, RT, and any
+             relevant information in optional TLVs within the entry
+             to the sender of the VPN Prefix ORF entry.
+
+S09. }
+}
+]]></sourcecode>
+        <t>The procedure above can be used for route-refresh processing after
+        receiving an ORF update and the usual VPN route propagation. A change
+        to the ORF entries triggers a rescan of the relevant routing
+        information, followed by a route refresh. In contrast, regular
+        individual VPN route updates are only subject to matching against the
+        existing ORF rules.</t>
+
+        <t>The route-refresh procedure as specified in <xref target="RFC5291" format="default"/> is
+        modified in the presence of a VPN Prefix ORF type
+        entry with the O-bit set to 1. The receiver is required to keep track of
+        routes matching the ORF entries with the O-bit set to 1 that have already been
+        sent to the peer before those ORF entries were received and
+        continue to advertise them even if denied by those ORF entries during
+        both route-refresh processing and subsequent updates received for
+        those routes.</t>
+      </section>
+    </section>
+    <section anchor="sec-spe-ec" numbered="true" toc="default">
+      <name>Source PE Extended Community</name>
+
+
+      <t>The Next Hop IP Address does not always identify the source as seen in the following
+      scenarios:</t>
+      <ul spacing="normal">
+        <li>
+          <t>A PE <bcp14>MAY</bcp14> have multiple addresses, so that its BGP peer <bcp14>MAY</bcp14>
+          receive several different Next Hop IP Addresses from the same
+          source.</t>
+        </li>
+        <li>
+          <t>In an Option B inter-domain scenario, the ASBR will change the
+          Next Hop IP Address.</t>
+        </li>
+      </ul>
+      <t>ORIGINATOR_ID is a non-transitive attribute generated by an RR to
+      identify the source, but ORIGINATOR_ID cannot be advertised outside the
+      local AS. To address these scenarios, this section defines a new
+      Extended Community, the Source PE Extended Community (SPE EC), which is
+      designed to transmit the identifier of the source PE. The value of the
+      SPE EC can be set by the source PE, RR, or Autonomous System Border Router (ASBR). Once set and attached to a BGP UPDATE message, its value
+      <bcp14>MUST NOT</bcp14> be altered along the advertisement path.</t>
+
+
+      <t>The format of the SPE EC is shown in <xref target="fig-spe-ec"/>.</t>
+      <figure anchor="fig-spe-ec">
+        <name>The Format of SPE EC</name>
+        <artwork name="" type="" alt=""><![CDATA[
+ 0                   1                   2                   3
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|  Type (0x03)  |Sub-Type (0x0a)|          ORIGINATOR_ID        :
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+:     ORIGINATOR_ID (cont.)     |            Reserved           :
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+]]></artwork>
+      </figure>
+      <t>Where:</t>
+      <dl spacing="normal" newline="false">
+        <dt>Type (8 bits):</dt>
+        <dd>Set to 0x03 (Transitive Opaque Extended Community).</dd>
+        <dt>Sub-Type (8 bits):</dt>
+        <dd>Specifies the sub-type value assigned by IANA in the
+          "Transitive Opaque Extended Community Sub-Types" registry
+          (0x0a).</dd>
+        <dt>ORIGINATOR_ID (32 bits):</dt>
+        <dd>Specifies the identifier of the source
+          PE.</dd>
+        <dt>Reserved (16 bits):</dt>
+        <dd>The sender <bcp14>MUST</bcp14> set the Reserved field to 0, and
+          a receiver <bcp14>MUST</bcp14> ignore the Reserved field.</dd>
+      </dl>
+      <t>An RR/ASBR <bcp14>SHOULD</bcp14> perform the following actions:</t>
+      <ul spacing="normal">
+        <li>
+          <t>Check for the existence of the SPE EC. If it exists, the RR/ASBR
+          <bcp14>MUST NOT</bcp14> change it.</t>
+        </li>
+        <li>
+          <t>If the SPE EC does not exist, check for the existence of the
+          ORIGINATOR_ID. If it exists, put it into the SPE EC.</t>
+        </li>
+        <li>
+          <t>If the ORIGINATOR_ID does not exist, put the router-id of the
+          source PE into the SPE EC.</t>
+        </li>
+      </ul>
+      <t>This section extends route-reflection behaviors, meaning that if
+      support for this feature extension is required, the RR <bcp14>MUST</bcp14> perform the
+      additional actions specified above.</t>
+    </section>
+    <section anchor="sec-op-exp" numbered="true" toc="default">
+      <name>Operational and Experimental Considerations</name>
+      <section numbered="true" toc="default">
+        <name>Experimental Scope and Topology</name>
+
+
+        <t>This document specifies an experimental mechanism. The intended
+        scope of the experiment is intra-domain deployment where VPN routes
+        from multiple VRFs are exchanged over a shared BGP session. The
+        experiment focuses on whether a VPN Prefix ORF can be used to filter VPN
+        route overload for a specific VRF or a specific set of RD, RT, source
+        PE, and Route Type information without negatively affecting
+        non-overloaded VRFs.</t>
+        <t><xref target="fig-topology"/> illustrates a general intra-domain topology that can be
+        used to evaluate the VPN Prefix ORF mechanism.</t>
+        <figure anchor="fig-topology">
+          <name>Intra-domain Network Topology</name>
+          <artwork name="" type="" alt=""><![CDATA[
+ +----------------------------------------------------------------+
+ |    +-------+                                       +-------+   |
+ |    |  PE1  +----------------+    +-----------------+  PE4  |   |
+ |    +-------+                |    |                 +-------+   |
+ |                             |    |                             |
+ |                             |    |                             |
+ |                           +-+----+-+                           |
+ |                           |   RR   |                           |
+ |                           +-+----+-+                           |
+ |                             |    |                             |
+ |                             |    |                             |
+ |    +-------+                |    |                 +-------+   |
+ |    |  PE2  +----------------+    +-----------------+  PE3  |   |
+ |    +-------+                                       +-------+   |
+ |                                                                |
+ |                             AS 100                             |
+ +----------------------------------------------------------------+
+]]></artwork>
+        </figure>
+        <t>This topology can be used to verify the following:</t>
+        <ul spacing="normal">
+          <li>
+            <t>whether the VPN Prefix ORF mechanism can block overload routes
+            in intra-domain scenarios.</t>
+          </li>
+          <li>
+            <t>whether the VPN Prefix ORF mechanism conflicts with an existing
+            mechanism and causes failure.</t>
+          </li>
+          <li>
+            <t>whether the quota value leads to route flapping.</t>
+          </li>
+        </ul>
+
+
+        <t>To achieve the finer control of VPN prefixes, the VPN Prefix ORF
+        mechanism needs both the sender and receiver of such a message to support
+        the procedures described in this document. It influences only the
+        advertisement and withdrawal of overloaded routes and has no impact on
+        other non-matched VPN routes. It can promptly reduce the burden on the
+        receiver of the VPN routes of receiving and parsing the overloaded
+        routes. If the sender does not support or does not honor the VPN
+        Prefix ORF signal, the overloaded PE will still need to parse the
+        incoming BGP messages, and the behavior falls back to the existing
+        local protection mechanisms. Therefore, the experiment needs to assess
+        both cases: peers that honor VPN Prefix ORF entries and peers that do
+        not.</t>
+
+
+        <t>In order to reduce configuration complexity, it is <bcp14>RECOMMENDED</bcp14>
+        that PEs within the network use the same formula to calculate the
+        quota value, starting with the basic mode and progressing to the
+        granular mode (see <xref target="sec-quota"/>). Once such mechanism is triggered,
+        it is <bcp14>RECOMMENDED</bcp14> that the operator identify the source of
+        overloaded VPN routes, based on the VPN Prefix ORF message, to find
+        the root cause of overloaded VPN routes (malicious injection, erroneous
+        manual configuration, etc.), eliminate the advertisements of the
+        overloaded VPN routes at the source, and recover the advertisement of
+        VPN routes into normal states.</t>
+        <t>The algorithm that triggers the VPN Prefix ORF may lead to some CPU
+        consumption on the BGP speaker, but it depends on the implementation
+        of such algorithm. Actually, it requires only the judgment whether
+        the overloaded VPN routes are required also by other VRFs on the same
+        device. The implementation of this mechanism should provide
+        flexibility in controlling the advertisement of VPN Prefix ORF messages
+        and the withdrawal methods for the overloaded VPN routes, based on
+        the description in this document.</t>
+      </section>
+      <section anchor="sec-quota" numbered="true" toc="default">
+        <name>Quota Value Calculation</name>
+        <t>The VPN Prefix ORF mechanism is designed for intra-domain BGP/MPLS
+        IP VPN <xref target="RFC4364" format="default"/> and EVPN
+        <xref target="RFC7432" format="default"/> deployments where multiple VRFs on a PE
+        router exchange VPN routes via a single shared iBGP session
+        (typically with an RR).</t>
+        <t>This mechanism operates in two modes:</t>
+        <dl spacing="normal" newline="false">
+          <dt>Basic mode:</dt>
+          <dd>Triggered solely by local VRF-level prefix limits.
+            No per-source quota configuration is required. In this mode, the
+            PE sends a VPN Prefix ORF only if all VRFs that import the same
+            RT(s) have exceeded their respective prefix limits.</dd>
+          <dt>Granular mode (optional):</dt>
+          <dd>Enabled when operators configure quotas 
+            per &lt;RD, source PE&gt; via their
+            Network Management System (NMS) or Command-Line Interface (CLI).
+            This enables finer-grained
+            control, allowing ORF triggering even if only one VRF exceeds its
+            limit while others sharing the same RT remain non-overloaded,
+            provided that the overload routes originate from a specific
+            source.</dd>
+        </dl>
+        <t>Quota is a threshold to limit the number of VPN routes under
+        specific granularities (such as &lt;PE&gt;). In deployment, quota
+        values <bcp14>SHOULD</bcp14> be set and delivered by the NMS.</t>
+        <t>When the granular mode is enabled, an operator may configure a
+        quota for each &lt;RD, source PE&gt; tuple imported into a VRF. This
+        quota represents the maximum number of prefixes allowed from that
+        specific source for the given RD.</t>
+        <t>The quota value can be derived based on historical traffic
+        patterns, Service Level Agreements (SLAs), or static provisioning via
+        NMS/CLI. It is not a prerequisite for the VPN Prefix ORF mechanism to
+        operate; the mechanism defaults to VRF-level prefix-limit enforcement
+        if no per-source quotas are configured.</t>
+        <t>If the quota value is set to (VRF prefix limit/the number of PEs),
+        whenever new PE access is added to the network, the quota value <bcp14>SHOULD</bcp14>
+        be reevaluated or adjusted accordingly.</t>
+        <t>To avoid frequent changes to the quota value, the value <bcp14>SHOULD</bcp14> be
+        set based on the following formula:</t>
+        <t>Quota = MIN[(Adjust Coefficient)*&lt;PE,CE Prefix
+        Limit&gt;*&lt;Number of PEs within the VPN, includes the possibility
+        of expansion in the future&gt;, Local VRF Prefix Limit]</t>
+        <t>It should be noted that the above formula is only an example;
+        operators can use different formulas based on actual needs in the
+        management plane.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Withdrawal of VPN Prefix ORF Entries</name>
+        <t>When the VPN Prefix ORF mechanism is triggered, the device <bcp14>SHOULD</bcp14>
+        notify the network operator.</t>
+        <t>Withdrawal of VPN Prefix ORF entries is manually initiated and
+        requires the following conditions:</t>
+        <ol spacing="normal" type="1">
+          <li>
+            <t>The network operator has confirmed that the overload condition
+            causing the VRF route limit to be exceeded has been resolved.</t>
+          </li>
+          <li>
+            <t>The network operator has identified the VPN Prefix ORF entry to
+            be withdrawn. Devices <bcp14>SHOULD</bcp14> maintain records of originated VPN Prefix
+            ORF entries for this purpose.</t>
+          </li>
+        </ol>
+        <t>To withdraw VPN Prefix ORF entries, the operator configures the
+        originating device to send a VPN Prefix ORF entry with the Action
+        field set to REMOVE or REMOVE-ALL. The withdrawal request <bcp14>MUST</bcp14> include
+        sufficient information to identify the target ORF entry. Automatic
+        withdrawal of VPN Prefix ORF entries is not defined.</t>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Potential Operational Challenges</name>
+        <t>Since this document specifies an experimental mechanism, deployment
+        experience is needed to determine whether the benefits of the VPN Prefix
+        ORF outweigh the potential operational risks. Operators have different
+        views on whether dynamically suppressing VPN routes based on VPN
+        Prefix ORF entries is beneficial or potentially dangerous. Therefore,
+        the experiment is expected to assess the following operational
+        challenges:</t>
+        <ul spacing="normal">
+          <li>
+            <t>The experiment needs to assess the risk of over-filtering.
+            Incorrect selection of the RD, RT, source PE, or Route Type may
+            cause VPN Prefix ORF entries to filter routes that are still
+            required by one or more non-overloaded VRFs.</t>
+          </li>
+          <li>
+            <t>The experiment needs to assess the potential service impact of
+            withdrawing or filtering matched VPN routes.</t>
+          </li>
+          <li>
+            <t>The experiment needs to assess whether the quota value and the
+            trigger conditions may cause route oscillation or frequent
+            generation and removal of VPN Prefix ORF entries.</t>
+          </li>
+          <li>
+            <t>The experiment needs to assess the interaction with existing
+            mechanisms, including RTC, Address Prefix ORF, CP-ORF, BGP Maximum
+            Prefix, route refresh, and local VRF import policy. The mechanism
+            should not cause unexpected suppression of routes that are
+            controlled by these existing mechanisms.</t>
+          </li>
+          <li>
+            <t>The experiment needs to assess whether local independent
+            triggering causes excessive ORF updates or duplicate or inconsistent
+            filtering of VPN routes.</t>
+          </li>
+        </ul>
+      </section>
+      <section anchor="sec-assessment" numbered="true" toc="default">
+        <name>Experimental Assessment Criteria</name>
+        <t>The purpose of the experiment is not only to verify that the VPN Prefix
+        ORF can filter VPN routes that match the overload criteria but also
+        to determine whether the mechanism can be operated safely in
+        intra-domain deployments.</t>
+        <t>The experiment <bcp14>SHOULD</bcp14> collect quantitative and qualitative
+        information for at least the following aspects:</t>
+        <dl spacing="normal" newline="false">
+          <dt>Routing stability:</dt>
+          <dd>The experiment <bcp14>SHOULD</bcp14> measure whether the
+            generation, installation, and withdrawal of VPN Prefix ORF entries
+            cause route oscillation, route churn, or unexpected loss and
+            recovery of reachability.</dd>
+          <dt>CPU and memory impact:</dt>
+          <dd>The experiment <bcp14>SHOULD</bcp14> compare CPU and
+            memory utilization on the overloaded PE and on the BGP speaker
+            that applies the VPN Prefix ORF entries, with and without VPN
+            Prefix ORF enabled, under the same route load.</dd>
+          <dt>Overall efficiency:</dt>
+          <dd>The experiment <bcp14>SHOULD</bcp14> measure the number of
+            VPN routes received before and after VPN Prefix ORF is
+            applied.</dd>
+          <dt>Quota tuning and optimization:</dt>
+          <dd>The experiment <bcp14>SHOULD</bcp14> evaluate
+            whether the configured quota formula and trigger thresholds are
+            appropriate for the deployment.</dd>
+          <dt>Operational complications:</dt>
+          <dd>The experiment <bcp14>SHOULD</bcp14> evaluate
+            whether operators have sufficient information to understand why
+            VPN Prefix ORF entries were generated, which routes were affected,
+            how to troubleshoot the overload condition, and how to safely
+            remove the entries after the root cause has been resolved.</dd>
+        </dl>
+        <t>The experiment can be considered successful only if the
+        mechanism filters the intended overload VPN routes without causing
+        unacceptable route instability, excessive control-plane overhead,
+        repeated incorrect suppression of non-overloaded VPN routes, or
+        operational complexity that outweighs the benefit of the
+        mechanism.</t>
+      </section>
+    </section>
+    <section numbered="true" toc="default">
+      <name>Security Considerations</name>
+      <t>Security considerations for this work are the same as what is
+      documented in <xref target="RFC4271" format="default"/>.</t>
+      <t>A compromised or misconfigured BGP peer could potentially send an
+      excessive number of VPN Prefix ORF entries. Since these entries are
+      processed on the VPN Prefix ORF receiver, an unbounded number of VPN
+      Prefix ORF entries could consume excessive system resources (CPU cycles
+      for route filtering and memory for storing the entries). On devices that
+      support the VPN Prefix ORF mechanism, it is necessary to enforce a
+      per-peer limit on the number of VPN Prefix ORF entries. Once this limit
+      is exceeded, this device will ignore all newly received VPN Prefix ORF
+      entries to prioritize its own stability, rather than continuously
+      processing new filter rules advertised by the peer.</t>
+    </section>
+    <section numbered="true" toc="default">
+      <name>IANA Considerations</name>
+
+      <section anchor="iana" numbered="true" toc="default">
+        <name>VPN Prefix ORF</name>
+        <t>This document defines a new ORF type named "VPN
+        Prefix Outbound Route Filter (VPN Prefix ORF)". IANA has assigned
+        value 66 for this type in the "BGP Outbound Route Filtering (ORF)
+        Types" registry within the "Border Gateway Protocol (BGP) Parameters"
+        registry group.</t>
+        <table align="center">
+	  <name>VPN Prefix ORF</name>
+          <thead>
+            <tr>
+              <th align="left">Value</th>
+              <th align="left">Description</th>
+              <th align="left">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">66</td>
+              <td align="left">VPN Prefix ORF</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section numbered="true" toc="default">
+        <name>VPN Prefix ORF TLV Types</name>
+        <t>IANA has created the "VPN Prefix ORF TLV Type" registry within
+        the "Border Gateway Protocol (BGP) Parameters" registry group. The
+        registration procedures for this registry, per <xref target="RFC8126" format="default"/>,
+        are as follows:</t>
+        <table align="center">
+	  <name>VPN Prefix ORF TLV Types Registration Procedures</name>
+          <thead>
+            <tr>
+              <th align="left">Range</th>
+              <th align="left">Registration Procedures</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">0-127</td>
+              <td align="left">IETF Review</td>
+            </tr>
+            <tr>
+              <td align="left">128-255</td>
+              <td align="left">First Come First Served</td>
+            </tr>
+          </tbody>
+        </table>
+
+
+        <t>IANA has made the following initial assignments:</t>
+        <table align="center">
+	  <name>VPN Prefix ORF TLV Types</name>
+          <thead>
+            <tr>
+              <th align="left">Value</th>
+              <th align="left">Description</th>
+              <th align="left">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">0</td>
+              <td align="left">Reserved</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">1</td>
+              <td align="left">IPv4 Source PE TLV</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">2</td>
+              <td align="left">IPv6 Source PE TLV</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">3</td>
+              <td align="left">Source PE Identifier TLV</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">4</td>
+              <td align="left">Route Target TLV</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">5</td>
+              <td align="left">Route Type TLV</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">6-255</td>
+              <td align="left">Unassigned</td>
+              <td align="left"/>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Source PE Extended Community</name>
+        <t>IANA has registered the following sub-type in the "Transitive
+        Opaque Extended Community Sub-Types" registry within the "Border
+        Gateway Protocol (BGP) Extended Communities" registry group:</t>
+        <table align="center">
+	  <name>Source PE Extended Community</name>
+          <thead>
+            <tr>
+              <th align="left">Sub-Type Value</th>
+              <th align="left">Name</th>
+              <th align="left">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">0x0a</td>
+              <td align="left">Source PE Extended Community</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Common Part of ORF Entry</name>
+        <t>IANA has created the "ORF Entry Bits" registry within the
+        "Border Gateway Protocol (BGP) Parameters" registry group. The
+        registration procedure for this registry is IETF Review.</t>
+
+
+        <t>IANA has made the following initial assignments:</t>
+        <table align="center">
+	  <name>ORF Entry Bits</name>
+          <thead>
+            <tr>
+              <th align="left">Bit Position</th>
+              <th align="left">Name</th>
+              <th align="left">Description</th>
+              <th align="left">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td align="left">0-1</td>
+              <td align="left">Action</td>
+              <td align="left">The value of this field is 0 for ADD, 1 for REMOVE, and 2 for REMOVE&nbhy;ALL.</td>
+              <td align="left"><xref target="RFC5291"/></td>
+            </tr>
+            <tr>
+              <td align="left">2</td>
+              <td align="left">Match</td>
+              <td align="left">The value of this field is 0 for PERMIT and 1 for DENY.</td>
+              <td align="left"><xref target="RFC5291"/></td>
+            </tr>
+            <tr>
+              <td align="left">3</td>
+              <td align="left">Overload VPN routes process method</td>
+              <td align="left">The value of this field is 0 for withdrawing all overload VPN routes and 1 for refusing to receive VPN routes matching the overload criteria. Applies only to VPN Prefix ORF (ORF Type 66).</td>
+              <td align="left">RFC 10101</td>
+            </tr>
+            <tr>
+              <td align="left">4-7</td>
+              <td align="left">Unassigned</td>
+              <td align="left"/>
+              <td align="left"/>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </section>
+  </middle>
+  <back>
+    <references>
+      <name>References</name>
+      <references>
+        <name>Normative References</name>
+
+
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.2119.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.3031.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4364.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7432.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.5291.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4760.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4684.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.5292.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7543.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7024.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6514.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4456.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4486.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4271.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8174.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8277.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.4761.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.6074.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.7117.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9252.xml"/>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.9182.xml"/>
+      </references>
+      <references>
+        <name>Informative References</name>
+        <xi:include href="https://bib.ietf.org/public/rfc/bibxml/reference.RFC.8126.xml"/>
+      </references>
+    </references>
+    <section anchor="app-scenarios" numbered="true" toc="default">
+      <name>Intra-domain Scenarios and Solutions</name>
+      <t>This section describes the workflow of some example scenarios for
+      illustrative purposes.</t>
+
+
+      <section anchor="app-scenario1" numbered="true" toc="default">
+        <name>Scenario 1: Unique RD (per VPN, per PE)</name>
+
+
+        <t>In this scenario, PE1-PE4 and RR are iBGP peers. RD is allocated
+        per VPN per PE. The overload VPN routes only carry one RT. The network
+        topology is shown in <xref target="fig-scenario1"/>.</t>
+        <figure anchor="fig-scenario1">
+          <name>Network Topology of Scenario 1</name>
+          <artwork name="" type="" alt=""><![CDATA[
+ +----------------------------------------------------------------+
+ |    +-------+                                       +-------+   |
+ |    |  PE1  +----------------+    +-----------------+  PE4  |   |
+ |    +-------+                |    |                 +-------+   |
+ | VPN1(RD11,RT1)              |    |              VPN2(RD42,RT2) |
+ | VPN2(RD12,RT2)              |    |                             |
+ |                           +-+----+-+                           |
+ |                           |   RR   |                           |
+ |                           +-+----+-+                           |
+ |                             |    |                             |
+ |                             |    |                             |
+ |    +-------+                |    |                 +-------+   |
+ |    |  PE2  +----------------+    +-----------------+  PE3  |   |
+ |    +-------+                                       +-------+   |
+ | VPN1(RD21,RT1)                                  VPN1(RD31,RT1) |
+ | VPN2(RD22,RT2,RT1)                              VPN2(RD32,RT2) |
+ |                                                                |
+ |                             AS 100                             |
+ +----------------------------------------------------------------+
+]]></artwork>
+        </figure>
+        <t>When PE3 sends an excessive number of VPN routes with RT1, and both
+        PE1 and PE2 import VPN routes with RT1, the process of overload VPN
+        routes will influence performance of VRFs on PEs. PEs and RRs need to
+        have appropriate mechanisms to identify and control the advertising of
+        overload VPN routes.</t>
+        <ol spacing="normal" type="%c)">
+        <li>
+        <t>PE1</t>
+        <t>If no quota value is set on PE1 and each VRF on PE1 has a prefix
+        limit, when PE1 receives VPN routes from its BGP peer, it performs the
+        following actions:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. If (the prefix limit for VPN1 VRF is exceeded){
+S02.     PE1 sends a VPN Prefix ORF message to the
+         RR and a warning message to the operator.
+         The VPN Prefix ORF message carries the
+         following parameters: RD set to RD31, RT
+         value set to RT1, and source PE set to PE3.
+         The RR processes the overload VPN routes
+         and controls the number of VPN routes based
+         on the value of the O-bit.
+S03. } else {
+S04.     PE1 does not trigger the VPN Prefix ORF
+         mechanism and only performs VPN route
+         filtering for the target VRF.
+S05. }
+]]></sourcecode>
+        </li>
+        </ol>
+        <aside>
+        <t>NOTE: When the prefix limit for the VPN1 VRF is exceeded, no other
+        VRFs on PE1 import VPN routes with RT1. PE1 sends a VPN Prefix ORF
+        message to the RR and a warning message to the operator.</t>
+        </aside>
+        <ul empty="true" spacing="normal" indent="4">
+        <li>
+        <t>If a quota is configured for each &lt;RD31, source PE3&gt; tuple
+        imported into a VRF and each VRF has a prefix limit, when PE1 receives
+        VPN routes from its BGP peer, it performs the following actions:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. If (VPN routes associated with <RD31, PE3>
+     tuple exceed the quota) {
+S02.     If (the prefix limit of the VPN1 VRF
+         is not exceeded) {
+S03.         PE1 sends a warning message to the
+             operator, and the VPN Prefix ORF
+             mechanism is not triggered.
+S04.     } else {
+S05.         PE1 generates a BGP ROUTE-REFRESH
+             message containing a VPN Prefix ORF
+             entry with the parameters (RD = RD31,
+             source PE = PE3, RT = RT1), and sends
+             this entry to the RR.
+             The RR processes the overload VPN
+             routes based on the value of the
+             O-bit.
+S06.     }
+S07. }
+]]></sourcecode>
+        </li>
+        </ul>
+        <ol spacing="normal" type="%c)" start="2">
+        <li>
+        <t>PE2</t>
+        <t>If no quota value is set on PE2 and each VRF on PE2 has a prefix
+        limit, when PE2 receives VPN routes from its BGP peer, it performs the
+        following actions:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. If (the prefix limits for both the VPN1 and VPN2 VRFs
+     are exceeded) {
+S02.     PE2 sends a VPN Prefix ORF message to the RR and a
+         warning message to the operator. The VPN Prefix ORF
+         message specifies the RD set to RD31 and the RT
+         value set to RT1. The RR processes the overload VPN
+         routes and controls the number of VPN routes based
+         on the value of the O-bit.
+S03. } else {
+S04.     PE2 does not trigger the VPN Prefix ORF mechanism and
+         only performs VPN route filtering for the target VRF.
+S05. }
+]]></sourcecode>
+        </li>
+        </ol>
+        <aside>
+        <t>NOTE: PE2 does not directly trigger the VPN Prefix ORF mechanism
+        when the prefix limit of the VPN1 VRF is exceeded because the VPN2
+        VRF imports VPN routes with RT1. PE2 triggers the mechanism only when
+        the prefix limits for both the VPN1 and VPN2 VRFs are exceeded.</t>
+        </aside>
+        <ul empty="true" spacing="normal" indent="4">
+        <li>
+        <t>If a quota is configured for each &lt;RD31, source PE3&gt; tuple
+        imported into a VRF and each VRF has a prefix limit, when PE2 receives
+        VPN routes from its BGP peer, it performs the following actions:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S01. If (the VPN routes associated with the <RD31, PE3> tuple
+     exceed the quota) {
+S02.     If (the prefix limit of the VPN1 VRF is not exceeded) {
+S03.         PE2 sends a warning message to the operator, and the
+             VPN Prefix ORF mechanism is not triggered.
+S04.     } else {
+S05.         If (the prefix limit of the VPN2 VRF is not exceeded)
+             {
+S06.             PE2 does not trigger the VPN Prefix ORF mechanism
+                 and only performs VPN route filtering for the
+                 target VPN1 VRF, stopping the import of VPN
+                 routes associated with <RD31, PE3>.
+S07.         } else {
+S08.             PE2 generates a BGP ROUTE-REFRESH message
+                 containing a VPN Prefix ORF entry with the
+                 parameters (RD31, source PE = PE3, RTs = RT1 and
+                 RT2), and sends this entry to the RR. The RR
+                 processes the overload VPN routes based on the
+                 value of the O-bit.
+S09.         }
+S10.     }
+S11. }
+]]></sourcecode>
+        </li>
+        </ul>
+      </section>
+      <section numbered="true" toc="default">
+        <name>Scenario 2: The Same RD (per VPN, Same on All PEs)</name>
+        <t>In this scenario, PE1-PE4 and RR are iBGP peers. RD is allocated
+        per VPN. One/Multiple RTs are associated with the overload VPN routes
+        and are imported into different VRFs on other PEs. The network
+        topology is shown in <xref target="fig-scenario2"/>.</t>
+        <figure anchor="fig-scenario2">
+          <name>Network Topology of Scenario 2</name>
+          <artwork name="" type="" alt=""><![CDATA[
++----------------------------------------------------------------+
+|                                                                |
+|                                                                |
+|    +-------+                                       +-------+   |
+|    |  PE1  +----------------+    +-----------------+  PE4  |   |
+|    +-------+                |    |                 +-------+   |
+| VPN1(RD1,RT1)               |    |               VPN2(RD2,RT2) |
+| VPN2(RD2,RT2)               |    |                             |
+|                           +-+----+-+                           |
+|                           |   RR   |                           |
+|                           +-+----+-+                           |
+|                             |    |                             |
+|                             |    |                             |
+|    +-------+                |    |                 +-------+   |
+|    |  PE2  +----------------+    +-----------------+  PE3  |   |
+|    +-------+                                       +-------+   |
+| VPN1(RD1,RT1)                                VPN1(RD1,RT1,RT2) |
+|                                              VPN2(RD2,RT2)     |
+|                                                                |
+|                             AS 100                             |
+|                                                                |
++----------------------------------------------------------------+
+]]></artwork>
+        </figure>
+        <t>When PE3 sends an excessive number of VPN routes associated with
+        RD1, RT1, and RT2, and both PE1 and PE2 import VPN routes with RT1, the
+        process of overload VPN routes can affect the performance of the VRFs
+        on PEs.</t>
+        <ol spacing="normal" type="%c)">
+        <li>
+        <t>PE1</t>
+        <t>If no quota value is set on PE1 and each VRF on PE1 has a prefix
+        limit, PE1 does not directly trigger the VPN Prefix ORF mechanism when
+        the prefix limit of the VPN1 VRF is exceeded, because the VPN2 VRF
+        imports VPN routes with RT2. This case is similar to that of PE2
+        without a quota in Scenario 1, with modifications as follows:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S02.     PE1 sends a VPN Prefix ORF message to the RR and a
+         warning message to the operator. The VPN Prefix ORF
+         message specifies the RD set to RD1, the RT values
+         set to RT1 and RT2, and the source PE identified as
+         PE3. The RR processes the overload VPN routes and
+         controls the number of VPN routes based on the value
+         of the O-bit.
+]]></sourcecode>
+        <t>If a quota is configured for each &lt;RD1, source PE3&gt; tuple
+        imported into a VRF and each VRF has a prefix limit, this case is
+        similar to that of PE2 with a quota in Scenario 1, with modifications
+        as follows:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S08.             PE1 generates a BGP ROUTE-REFRESH message
+                 containing a VPN Prefix ORF entry with the
+                 parameters (RD1, source PE = PE3, RTs = RT1
+                 and RT2), and sends this entry to the RR. The RR
+                 processes the overload VPN routes based on the
+                 value of the O-bit.
+]]></sourcecode>
+        </li>
+        <li>
+        <t>PE2</t>
+        <t>If no quota value is set on PE2 and each VRF on PE2 has a prefix
+        limit, since only the VPN1 VRF needs to import VPN routes with RT1,
+        this case is similar to that of PE1 without a quota in Scenario 1,
+        with modifications as follows:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S02.     PE2 sends a VPN Prefix ORF message to the RR and a
+         warning message to the operator. The VPN Prefix ORF
+         message specifies the RD set to RD1, the RT values set
+         to RT1 and RT2, and the source PE identified as PE3.
+         The RR processes the overload VPN routes and controls
+         the number of VPN routes based on the value of the
+         O-bit.
+]]></sourcecode>
+
+
+        <t>If a quota is configured for each &lt;RD1, source PE3&gt; tuple
+        imported into a VRF and each VRF has a prefix limit, this case is
+        similar to that of PE1 with a quota in Scenario 1, with modifications
+        as follows:</t>
+        <sourcecode type="pseudocode"><![CDATA[
+S05.         PE2 generates a BGP ROUTE-REFRESH message containing
+             a VPN Prefix ORF entry with the parameters (RD1,
+             source PE = PE3, RTs = RT1 and RT2), and sends this
+             entry to the RR. The RR processes the overload VPN
+             routes based on the value of the O-bit.
+]]></sourcecode>
+        </li>
+        </ol>
+      </section>
+    </section>
+    <section anchor="app-applicability" numbered="true" toc="default">
+      <name>Applicability</name>
+
+
+      <t>Using Scenario 1 in <xref target="app-scenario1"/>, this section demonstrates how to
+      determine each field when the sender generates a VPN Prefix ORF entry.
+      Assume an IPv4 network. When the VPN Prefix ORF mechanism is triggered
+      on PE1, PE1 generates a VPN Prefix ORF entry that contains the following
+      information:</t>
+      <ul spacing="compact">
+        <li>
+          <t>AFI is equal to IPv4</t>
+        </li>
+        <li>
+          <t>SAFI is equal to MPLS-labeled VPN address</t>
+        </li>
+        <li>
+          <t>When-to-refresh is equal to IMMEDIATE</t>
+        </li>
+        <li>
+          <t>ORF Type is equal to VPN Prefix ORF</t>
+        </li>
+        <li>
+          <t>Length of ORF entries is equal to 31</t>
+        </li>
+        <li>
+          <t>Action is equal to ADD</t>
+        </li>
+        <li>
+          <t>Match is equal to DENY</t>
+        </li>
+        <li>
+          <t>Overload VPN routes process method is equal to 0</t>
+        </li>
+        <li>
+          <t>Sequence is equal to 1</t>
+        </li>
+        <li>
+          <t>Length is equal to 24</t>
+        </li>
+        <li>
+          <t>Route Distinguisher is equal to RD31</t>
+        </li>
+        <li>
+          <t>Optional TLV:</t>
+          <ul spacing="compact">
+            <li>
+              <t>Type is equal to 1 (Source PE TLV)</t>
+            </li>
+            <li>
+              <t>Length is equal to 4</t>
+            </li>
+            <li>
+              <t>value is equal to PE3's IPv4 address</t>
+            </li>
+            <li>
+              <t>Type is equal to 4 (Route Target TLV)</t>
+            </li>
+            <li>
+              <t>Length is equal to 8</t>
+            </li>
+            <li>
+              <t>value is equal to RT1</t>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </section>
+
+
+
+
+    <section numbered="false" toc="default">
+      <name>Acknowledgements</name>
+      <t><contact fullname="Jeffrey Haas"/>, <contact fullname="Robert Raszuk"/>,
+      <contact fullname="Jim Uttaro"/>, <contact fullname="Jakob Heitz"/>,
+      <contact fullname="Jeff Tantsura"/>, <contact fullname="Rajiv Asati"/>,
+      <contact fullname="John E. Drake"/>, <contact fullname="Gert Doering"/>,
+      <contact fullname="Shuanglong Chen"/>, <contact fullname="Enke Chen"/>,
+      <contact fullname="Srihari Sangli"/>, and <contact fullname="Igor Malyushkin"/>
+      are thanked for their valuable comments on this document.</t>
+      <t>Thanks to <contact fullname="Qian Wang"/> and <contact fullname="Penglun Zhang"/>
+      for their development work on the FRR-based implementation of the
+      technical solution described in this document.</t>
+    </section>
+
+
+    <section numbered="false" toc="default">
+      <name>Contributors</name>
+      <contact fullname="Shunwan Zhuang">
+        <organization>Huawei Technologies</organization>
+        <address>
+          <postal>
+            <street>Huawei Building, No.156 Beiqing Rd.</street>
+            <city>Beijing</city>
+            <code>100095</code>
+            <country>China</country>
+          </postal>
+          <email>zhuangshunwan@huawei.com</email>
+        </address>
+      </contact>
+    </section>
+    
+
+    
+  </back>
+</rfc>
